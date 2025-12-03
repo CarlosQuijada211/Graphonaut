@@ -45,7 +45,7 @@ int main()
     // LINES
 
     // axis goes from -20 to 20, so 40px per unit
-    const int samples = 800; // 2 points per unit
+    const int samples = 800;
     float vertices[samples * 3]; // 3 units per vector point (x, y, z)
     float scale = 40.0f;
 
@@ -149,6 +149,13 @@ void processInput(GLFWwindow* window)
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
 }
+
+// TODO:
+// Handle uncertainties and asymptotes
+// Parse custom expressions
+// Expand function reach and set up camera system
+//
+
 
 
 
