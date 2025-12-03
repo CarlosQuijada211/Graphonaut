@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="Graphonaut.vcxproj" Id="10562ad3-41e3-4085-bbdc-9ff28e5c3361" />
+</Solution>
