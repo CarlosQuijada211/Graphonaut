@@ -5,12 +5,27 @@
 #include <glad/glad.h>
 #include <GLFW\glfw3.h>
 #include <shader.h>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+#include <camera.h>
+#include <vector>
+
+// Camera variables
+Camera2D camera2D;
+float lastX = 800.0f / 2.0f;  // your window width / 2
+float lastY = 800.0f / 2.0f;
+bool firstMouse = true;
+float deltaTime = 0.0f;
+float lastFrame = 0.0f;
+
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void processInput(GLFWwindow* window);
+void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);
+void cursor_position_callback(GLFWwindow* window, double xpos, double ypos);
+void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
 
 int main()
 {
@@ -37,6 +52,10 @@ int main()
 
     glViewport(0, 0, 800, 800);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+    glfwSetMouseButtonCallback(window, mouse_button_callback);
+    glfwSetCursorPosCallback(window, cursor_position_callback);
+    glfwSetScrollCallback(window, scroll_callback);
 
     // Initialize our Shader Program
 	Shader ourShader("shader.vs", "shader.fs");
@@ -44,10 +63,12 @@ int main()
     //--------------------------------------------------------------------------
     // LINES
 
-    // axis goes from -20 to 20, so 40px per unit
+    //40px per unit
     const int samples = 800;
-    float vertices[samples * 3]; // 3 units per vector point (x, y, z)
-    float scale = 40.0f;
+    std::vector<float> vertices;
+    vertices.reserve(samples * 6);
+
+    const float scale = 40.0f;
 
     for (int i = -(samples / 2); i < (samples / 2); i++) { // Correctly simulate -10 to 10
 
@@ -60,55 +81,127 @@ int main()
 
         int position = (i + (samples / 2)) * 3;
 
-        // Normalize for openGL
-        vertices[position] = x / 800.0f;;
-        vertices[position + 1] = y / 800.0f;;
-        vertices[position + 2] = 0.0f;
+        // Coordinates
+        vertices.push_back(x);
+        vertices.push_back(y);
+        vertices.push_back(0.0f);
+
+        // Colors
+        vertices.push_back(1.0f);
+        vertices.push_back(0.0f);
+        vertices.push_back(0.0f);
     }
 
-    float axis[] = {
-        -1.0f, 0.0f, 0.0f,
-        1.0f, 0.0f, 0.0f,
-        0.0f, 1.0f, 0.0f,
-        0.0f, -1.0f, 0.0f
+    // AXIS
+    std::vector<float> axis = {
+        -11000.0f, 0.0f, 0.0f,
+        11000.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f,
+        0.0f, 11000.0f, 0.0f,
+        0.0f, -11000.0f, 0.0f,
+        0.0f, 0.0f, 0.0f
     };
 
-    unsigned int indices[] = {
-        0, 1,
-        2, 3
-    };
+    // GRID
+    const float range = 10500.0f;
 
-    unsigned int Function_VBO, Function_VAO, Axis_VBO, Axis_VAO, Axis_EBO;
+    std::vector<float> gridVertices;
+    std::vector<unsigned int> gridIndices;
+
+    int index = 0;
+
+    // Vertical lines (parallel to Y axis)
+    for (float x = -range; x <= range; x += scale) {
+        gridVertices.push_back(x + 20); gridVertices.push_back(-range + 20); gridVertices.push_back(0.0f);
+
+        // Add colors
+        gridVertices.push_back(220.0f / 255.0f);
+        gridVertices.push_back(222.0f / 255.0f);
+        gridVertices.push_back(220.0f / 255.0f);
+
+        gridVertices.push_back(x + 20); gridVertices.push_back(range + 20); gridVertices.push_back(0.0f);
+
+        // Add colors
+        gridVertices.push_back(220.0f / 255.0f);
+        gridVertices.push_back(222.0f / 255.0f);
+        gridVertices.push_back(220.0f / 255.0f);
+
+        gridIndices.push_back(index);
+        gridIndices.push_back(index + 1);
+        index += 2;
+    }
+
+    // Horizontal lines (parallel to X axis)
+    for (float y = -range; y <= range; y += scale) {
+        gridVertices.push_back(-range + 20); gridVertices.push_back(y + 20); gridVertices.push_back(0.0f);
+
+        // Add colors
+        gridVertices.push_back(220.0f / 255.0f);
+        gridVertices.push_back(222.0f / 255.0f);
+        gridVertices.push_back(220.0f / 255.0f);
+
+        gridVertices.push_back(range + 20); gridVertices.push_back(y + 20); gridVertices.push_back(0.0f);
+
+        // Add colors
+        gridVertices.push_back(220.0f / 255.0f);
+        gridVertices.push_back(222.0f / 255.0f);
+        gridVertices.push_back(220.0f / 255.0f);
+
+        gridIndices.push_back(index);
+        gridIndices.push_back(index + 1);
+        index += 2;
+
+    }
+
+
+    unsigned int Function_VBO, Function_VAO, Axis_VBO, Axis_VAO, Grid_VBO, Grid_VAO, Grid_EBO;
 
     glGenVertexArrays(1, &Function_VAO);
     glGenVertexArrays(1, &Axis_VAO);
+    glGenVertexArrays(1, &Grid_VAO);
     glGenBuffers(1, &Function_VBO);
     glGenBuffers(1, &Axis_VBO);
-    glGenBuffers(1, &Axis_EBO);
+    glGenBuffers(1, &Grid_VBO);
+    glGenBuffers(1, &Grid_EBO);
 
     // -------------------- CURVE VAO --------------------
     glBindVertexArray(Function_VAO);
 
     // Curve VBO
     glBindBuffer(GL_ARRAY_BUFFER, Function_VBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STATIC_DRAW);
 
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
+
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
 
     // -------------------- AXIS VAO --------------------
     glBindVertexArray(Axis_VAO);
 
     // Axis VBO
     glBindBuffer(GL_ARRAY_BUFFER, Axis_VBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(axis), axis, GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, axis.size() * sizeof(float), axis.data(), GL_STATIC_DRAW);
 
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
 
-    // Bind EBO to VAO1
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, Axis_EBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+    // ----------------- GRID VAO -----------------------
+    glBindVertexArray(Grid_VAO);
+
+    glBindBuffer(GL_ARRAY_BUFFER, Grid_VBO);
+    glBufferData(GL_ARRAY_BUFFER, gridVertices.size() * sizeof(float), gridVertices.data(), GL_STATIC_DRAW);
+
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, Grid_EBO);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, gridIndices.size() * sizeof(float), gridIndices.data(), GL_STATIC_DRAW);
+
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+
 
 
     while (!glfwWindowShouldClose(window))
@@ -120,16 +213,48 @@ int main()
         glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
-            // Draw lines
+        // Movement
+        float currentFrame = glfwGetTime();
+        deltaTime = currentFrame - lastFrame;
+        lastFrame = currentFrame;
+
+        // Coordinate systems
+            // Model Matrix
+        glm::mat4 model = glm::mat4(1.0f);
+
+            // View Matrix
+        glm::mat4 view = camera2D.GetView();
+
+            // Projection Matrix
+        glm::mat4 projection = camera2D.GetProjection(800, 800);
+
+        // Draw lines
         ourShader.use();
 
-        // Draw Function
-        glBindVertexArray(Function_VAO);
-        glDrawArrays(GL_LINE_STRIP, 0, (sizeof(vertices) / sizeof(vertices[0])) / 3);
+        // Pass matrices to shaders
+        int modelLoc = glGetUniformLocation(ourShader.ID, "model");
+        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
+
+        int viewLoc = glGetUniformLocation(ourShader.ID, "view");
+        glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
+
+        int projectionLoc = glGetUniformLocation(ourShader.ID, "projection");
+        glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
+
+        // Draw Grid
+        glLineWidth(1.0f);
+        glBindVertexArray(Grid_VAO);
+        glDrawElements(GL_LINES, gridIndices.size(), GL_UNSIGNED_INT, 0);
 
         // Draw Axis
+        glLineWidth(2.0f);
         glBindVertexArray(Axis_VAO);
-        glDrawElements(GL_LINES, 4, GL_UNSIGNED_INT, 0);
+        glDrawArrays(GL_LINE_STRIP, 0, vertices.size() / 3);
+
+        // Draw Function
+        glLineWidth(3.0f);
+        glBindVertexArray(Function_VAO);
+        glDrawArrays(GL_LINE_STRIP, 0, vertices.size() / 6);
 
         glfwSwapBuffers(window);
         glfwPollEvents();
@@ -149,6 +274,33 @@ void processInput(GLFWwindow* window)
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
 }
+
+void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
+{
+    double x, y;
+    glfwGetCursorPos(window, &x, &y);
+
+    if (button == GLFW_MOUSE_BUTTON_LEFT)
+    {
+        if (action == GLFW_PRESS)
+            camera2D.StartDrag((float)x, (float)y);
+
+        if (action == GLFW_RELEASE)
+            camera2D.EndDrag();
+    }
+}
+
+void cursor_position_callback(GLFWwindow* window, double xpos, double ypos)
+{
+    camera2D.Drag((float)xpos, (float)ypos);
+}
+
+
+void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
+{
+    camera2D.Zoom((float)yoffset);
+}
+
 
 // TODO:
 // Handle uncertainties and asymptotes
