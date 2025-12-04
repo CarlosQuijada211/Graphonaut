@@ -66,6 +66,11 @@ public:
         if (zoom > maxZoom) zoom = maxZoom;
     }
 
+    float GetZoom()
+    {
+        return zoom;
+    }
+
     // Build orthographic projection centered on camera
     glm::mat4 GetProjection(float screenWidth, float screenHeight)
     {

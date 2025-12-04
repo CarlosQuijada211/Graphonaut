@@ -242,6 +242,8 @@ int main()
         // Inputs
         processInput(window);
 
+        std::cout << camera2D.GetZoom() << std::endl;
+
         // Rendering
         glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
