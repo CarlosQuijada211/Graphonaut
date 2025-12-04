@@ -9,7 +9,7 @@ class Camera2D
 public:
     glm::vec2 position = glm::vec2(0.0f);   // Camera center
     float zoom = 1.0f;                      // Zoom factor (1 = normal)
-    float minZoom = 0.05f;
+    float minZoom = 0.5f;
     float maxZoom = 10.0f;
 
     // Dragging
@@ -42,10 +42,8 @@ public:
         // Move camera opposite the drag movement (classic panning)
         position -= delta * zoom;
 
-        std::cout << position.x <<  " -- " << position.y << std::endl;
-
-        float min = -7000;
-        float max = 7000;
+        float min = -6000;
+        float max = 6000;
 
         // Set world limits
         if (position.x > max)

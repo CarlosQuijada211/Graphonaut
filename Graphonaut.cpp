@@ -1,4 +1,4 @@
-// Graphonaut.cpp : This file contains the 'main' function. Program execution begins and ends there.
+﻿// Graphonaut.cpp : This file contains the 'main' function. Program execution begins and ends there.
 //
 
 #include <iostream>
@@ -12,6 +12,8 @@
 
 #include <camera.h>
 #include <vector>
+#include "exprtk.hpp"
+#include <limits>
 
 // Camera variables
 Camera2D camera2D;
@@ -29,6 +31,11 @@ void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
 
 int main()
 {
+    // Ask for expression
+    std::string expr_str;
+    std::cout << "Enter an expression in terms of x (e.g. 3*sin(x)+2/x): ";
+    std::getline(std::cin, expr_str);
+
     // Set up window
     glfwInit();
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -63,23 +70,52 @@ int main()
     //--------------------------------------------------------------------------
     // LINES
 
+    // Set up parser
+        // Value storage for variable x
+    double x = 0.0;
+
+        // Set up symbol table
+    exprtk::symbol_table<double> symbols;
+    symbols.add_variable("x", x);
+    symbols.add_constants();
+
+        // Set up expression holder
+    exprtk::expression<double> expression;
+    expression.register_symbol_table(symbols);
+        
+        // Parser
+    exprtk::parser<double> parser;
+
+    if (!parser.compile(expr_str, expression))
+    {
+        std::cerr << "Error: failed to parse expression." << std::endl;
+        return 1;
+    }
+
     //40px per unit
-    const int samples = 800;
     std::vector<float> vertices;
-    vertices.reserve(samples * 6);
 
     const float scale = 40.0f;
+    int span = 300000;
+    float previous = 0.0f;
 
-    for (int i = -(samples / 2); i < (samples / 2); i++) { // Correctly simulate -10 to 10
+    for (long long k = -span; k <= span; k++) {
+        x = k * 0.001;
+        double y = expression.value();
 
-        float x = (float)(i / (samples / scale)); // samples / scale allows to correctly handle multiple points per mathematical unit
-        float y = (float)x * x * x;
+        if (k == 0)
+            std::cout << y << std::endl;
 
         // Turn from mathematical realm to digital
-        x = x * scale;
-        y = y * scale;
+        x = (float)x * scale;
+        y = (float)y * scale;
 
-        int position = (i + (samples / 2)) * 3;
+        if (k != -span && !std::isinf(previous)) {
+            if (abs(y - previous) > 10000)
+                y = std::numeric_limits<double>::infinity();
+        }
+
+        previous = y;
 
         // Coordinates
         vertices.push_back(x);
