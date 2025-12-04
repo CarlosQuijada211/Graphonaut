@@ -103,9 +103,6 @@ int main()
         x = k * 0.001;
         double y = expression.value();
 
-        if (k == 0)
-            std::cout << y << std::endl;
-
         // Turn from mathematical realm to digital
         x = (float)x * scale;
         y = (float)y * scale;
