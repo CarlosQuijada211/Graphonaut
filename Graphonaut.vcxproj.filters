@@ -32,12 +32,21 @@
     <ClInclude Include="exprtk.hpp">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="stb_easy_font.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="shader.fs">
       <Filter>Source Files</Filter>
     </None>
     <None Include="shader.vs">
+      <Filter>Source Files</Filter>
+    </None>
+    <None Include="text.fs">
+      <Filter>Source Files</Filter>
+    </None>
+    <None Include="text.vs">
       <Filter>Source Files</Filter>
     </None>
   </ItemGroup>

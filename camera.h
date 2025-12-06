@@ -9,7 +9,7 @@ class Camera2D
 public:
     glm::vec2 position = glm::vec2(0.0f);   // Camera center
     float zoom = 1.0f;                      // Zoom factor (1 = normal)
-    float minZoom = 0.5f;
+    float minZoom = 0.1f;
     float maxZoom = 10.0f;
 
     // Dragging
@@ -17,6 +17,21 @@ public:
     glm::vec2 lastMouse;
 
     Camera2D() {}
+
+    // -------------------------------
+    // NEW: Clamp function
+    // -------------------------------
+    void ClampToWorld(float worldMin, float worldMax, float screenWidth, float screenHeight)
+    {
+        float halfW = (screenWidth * 0.5f) * zoom;
+        float halfH = (screenHeight * 0.5f) * zoom;
+
+        if (position.x < worldMin + halfW) position.x = worldMin + halfW;
+        if (position.x > worldMax - halfW) position.x = worldMax - halfW;
+
+        if (position.y < worldMin + halfH) position.y = worldMin + halfH;
+        if (position.y > worldMax - halfH) position.y = worldMax - halfH;
+    }
 
     // Called when mouse button pressed
     void StartDrag(float mouseX, float mouseY)
@@ -32,7 +47,7 @@ public:
     }
 
     // Called every mouse movement
-    void Drag(float mouseX, float mouseY)
+    void Drag(float mouseX, float mouseY, float screenWidth, float screenHeight)
     {
         if (!dragging) return;
 
@@ -42,28 +57,27 @@ public:
         // Move camera opposite the drag movement (classic panning)
         position -= delta * zoom;
 
-        float min = -6000;
-        float max = 6000;
+        float worldMin = -4000;
+        float worldMax = 4000;
 
-        // Set world limits
-        if (position.x > max)
-            position.x = max;
-        if (position.x < min)
-            position.x = min;
-        if (position.y > max)
-            position.y = max;
-        if (position.y < min)
-            position.y = min;
+        // NEW: Clamp using view size
+        ClampToWorld(worldMin, worldMax, screenWidth, screenHeight);
 
         lastMouse = newMouse;
     }
 
     // Called every scroll event
-    void Zoom(float yoffset)
+    void Zoom(float yoffset, float screenWidth, float screenHeight)
     {
-        zoom -= yoffset * zoom * 0.1f; // Zoom speed proportional to current zoom
+        zoom -= yoffset * zoom * 0.1f;
         if (zoom < minZoom) zoom = minZoom;
         if (zoom > maxZoom) zoom = maxZoom;
+
+        float worldMin = -4000;
+        float worldMax = 4000;
+
+        // NEW: Clamp after zoom change
+        ClampToWorld(worldMin, worldMax, screenWidth, screenHeight);
     }
 
     float GetZoom()
@@ -79,15 +93,14 @@ public:
 
         return glm::ortho(
             -halfW + position.x,  // left
-            halfW + position.x,  // right
-            -halfH + -position.y,  // bottom
+            halfW + position.x,   // right
+            -halfH + -position.y, // bottom
             halfH + -position.y,  // top
             -1.0f,
             1.0f
         );
     }
 
-    // 2D View (identity — unused but provided for completeness)
     glm::mat4 GetView()
     {
         return glm::mat4(1.0f);
