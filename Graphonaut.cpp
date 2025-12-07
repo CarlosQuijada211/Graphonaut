@@ -546,19 +546,19 @@ void RenderText(Shader& s, std::string text, float x, float y, float scale,
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-    // Draws numbers along the grid axes based on zoom level and camera position.
+// Draws numeric labels along the grid axes based on zoom level and camera position.
 void drawNumbers(Shader textShader)
 {
     float zoom = camera2D.GetZoom();
 
-    // Determine spacing between numbers based on zoom.
+    // List of possible numeric spacings. The code will pick one depending on zoom.
     float scales[] = { 0.5f, 1.0f, 2.0f, 5.0f, 10.0f };
     int count = sizeof(scales) / sizeof(*scales);
 
-    // Default in case zoom is larger than last scale
+    // Fallback spacing if zoom is larger than the highest entry.
     number_span = scales[count - 1];
 
-    // Pick the smallest scale that is >= zoom
+    // Select the smallest spacing that is still >= the current zoom level.
     for (int i = 0; i < count; i++)
     {
         if (zoom < scales[i])
@@ -568,49 +568,97 @@ void drawNumbers(Shader textShader)
         }
     }
 
-    // Adjust text size with zoom level
+    // Scale the font in proportion to zoom level.
     font_size = (zoom);
 
     float numbers_range_x[2], numbers_range_y[2], reach;
 
-    // Compute how far numbers should be drawn based on zoom
+    // Determine how far from the camera center to draw labels (in grid units).
     reach = (zoom * 10);
 
-    // Compute nearest grid-aligned numeric range for X
+    // Compute the first and last X-axis numbers to draw (aligned to nearest multiples).
     numbers_range_x[0] = nearestMultiple((camera2D.position.x / 40.0f) - reach, number_span);
     numbers_range_x[1] = nearestMultiple((camera2D.position.x / 40.0f) + reach, number_span);
 
-    // Same for Y (with inverted axis)
+    // Compute the Y-axis range similarly (note: screen Y is inverted).
     numbers_range_y[0] = nearestMultiple((-camera2D.position.y / 40.0f) - reach, number_span);
     numbers_range_y[1] = nearestMultiple((-camera2D.position.y / 40.0f) + reach, number_span);
 
-    // Draw X-axis numbers
+    // Determine where to place numbers when the corresponding axis is off-screen.
+    // perp_axis_x → Y position for X-axis numbers
+    // perp_axis_y → X position for Y-axis numbers
+    float perp_axis_x, perp_axis_y;
+
+    // If X-axis is above or below screen, adjust placement accordingly.
+    if (camera2D.position.y > 380.0f * zoom)
+    {
+        perp_axis_x = -camera2D.position.y + (350.0f * zoom) + 5.0f;
+    }
+    else if (camera2D.position.y < -380.0f * zoom)
+    {
+        perp_axis_x = -camera2D.position.y - (390.0f * zoom) + 5.0f;
+    }
+    else {
+        // X-axis visible → draw numbers on the x axis
+        perp_axis_x = 5.0f;
+    }
+
+    // Same logic for Y-axis (left or right off-screen).
+    if (camera2D.position.x > 380.0f * zoom)
+    {
+        perp_axis_y = camera2D.position.x - (390.0f * zoom) + 5.0f;
+    }
+    else if (camera2D.position.x < -380.0f * zoom)
+    {
+        perp_axis_y = camera2D.position.x + 350.0f * zoom + 5.0f;
+    }
+    else {
+        // Y-axis visible → draw numbers on the y axis
+        perp_axis_y = 5.0f;
+    }
+
+    // --------------------------------------
+    // Draw numerical labels for the X-axis
+    // --------------------------------------
     for (float i = numbers_range_x[0]; i <= numbers_range_x[1]; i += number_span)
     {
         std::string text = trimFloat(i);
         if (i == 0)
-            continue;
+            continue; // Skip zero since it's drawn separately at the origin.
 
+        // For integer spacing, center text more precisely.
         if (number_span >= 1.0) {
-            RenderText(textShader, text, (i * 40.0f) - (5.0f * text.length()), 5.0f, font_size, glm::vec3(0, 0, 0));
+            RenderText(textShader, text, (i * 40.0f) - (5.0f * text.length()), perp_axis_x, font_size, glm::vec3(0, 0, 0));
         }
         else {
-            RenderText(textShader, text, (i * 40.0f) - 1.0f, 5.0f, font_size, glm::vec3(0, 0, 0));
+            // For fractional spacing, use a simpler offset.
+            RenderText(textShader, text, (i * 40.0f) - 1.0f, perp_axis_x, font_size, glm::vec3(0, 0, 0));
         }
     }
 
-    // Draw Y-axis numbers
+    // --------------------------------------
+    // Draw numerical labels for the Y-axis
+    // --------------------------------------
     for (float i = numbers_range_y[0]; i <= numbers_range_y[1]; i += number_span)
     {
         std::string text = trimFloat(i);
         if (i == 0)
-            continue;
+            continue; // Skip zero at origin.
 
+        float y_pos = ((float)(i * 40) - 5.0f);
+
+        // Prevent labels from drawing over hidden parts of the axis.
+        if ((y_pos > -camera2D.position.y + 340.0f * zoom) && (camera2D.position.y > 380.0f * zoom))
+            continue; // Below visible region.
+        else if ((y_pos < -camera2D.position.y - 340.0f * zoom) && (camera2D.position.y < -380.0f * zoom))
+            continue; // Above visible region.
+
+        // Same spacing logic as X-axis numbers.
         if (number_span >= 1.0) {
-            RenderText(textShader, text, 5.0f, (float)(i * 40) - 5.0f, font_size, glm::vec3(0, 0, 0));
+            RenderText(textShader, text, perp_axis_y, y_pos, font_size, glm::vec3(0, 0, 0));
         }
         else {
-            RenderText(textShader, text, 5.0f, (float)(i * 40) - 1.0f, font_size, glm::vec3(0, 0, 0));
+            RenderText(textShader, text, perp_axis_y, (float)(i * 40) - 1.0f, font_size, glm::vec3(0, 0, 0));
         }
     }
 }

@@ -9,7 +9,7 @@ class Camera2D
 public:
     glm::vec2 position = glm::vec2(0.0f);   // Camera center
     float zoom = 1.0f;                      // Zoom factor (1 = normal)
-    float minZoom = 0.1f;
+    float minZoom = 0.2f;
     float maxZoom = 10.0f;
 
     // Dragging
