@@ -1,27 +1,59 @@
-﻿// Graphonaut.cpp : This file contains the 'main' function. Program execution begins and ends there.
-//
+﻿
+/*
+Graphonaut: OpenGL based graphing calculator.
 
+Sections: 
+    Imports
+    Structures
+    Global Variables
+    Initiate Functions
+    OpenGl Setup (window, glfw, glad, shaders)
+    Setup Text Rendering
+    Calculate Function 
+    Calculate Axis and Grid
+    Setup VBOs, VAOs, EBOs for function,axis and grid
+    GameLoop
+        Inputs, window, shader's matrices
+        Draw grid, axis, function, and numbers
+    Window and Input Functions
+    Draw and Calculate Functions
+    Helper Functions
+*/
+
+// ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+// IMPORTS
+
+    // General
 #include <iostream>
 #include <string>
 #include <sstream>
+#include <vector>
 
+    // OpenGl
 #include <glad/glad.h>
 #include <GLFW\glfw3.h>
-#include <shader.h>
 
+    // GLM (for matrix handling)
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+    // Custom classes
 #include <camera.h>
-#include <vector>
+#include <shader.h>
+
+    // Math
 #include "exprtk.hpp"
 #include <limits>
 
+    // Text rendering
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
-// Structure for text rendering
+// ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+// STRUCTURES
+
+    // Structure for text rendering
 struct Character {
     unsigned int TextureID; // ID handle of the glyph texture
     glm::ivec2 Size; // Size of glyph
@@ -30,29 +62,52 @@ struct Character {
 };
 std::map<char, Character> Characters;
 
-unsigned int VAO, VBO;
+    // Structure for handling grid vertices and indices
+struct Grid {
+    std::vector<float> vertices;
+    std::vector<unsigned int> indices;
+};
 
-// Camera variables
+// ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+// GLOBAL VARIABLES
+
+    // Text rendering (graph numbers)
+unsigned int Text_VAO, Text_VBO;
+float number_span = 1.0f;
+float font_size = 0;
+
+    // Camera variables
 Camera2D camera2D;
-float lastX = 800.0f / 2.0f;  // your window width / 2
+float lastX = 800.0f / 2.0f;
 float lastY = 800.0f / 2.0f;
 bool firstMouse = true;
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
-// Number drawing variables
-float number_span = 1.0f;
-float font_size = 0;
+    // Graphing variables
+const float scale = 40.0f;
 
+// ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+// INITIATE FUNCTIONS
+
+    // Window / Input
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void processInput(GLFWwindow* window);
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);
 void cursor_position_callback(GLFWwindow* window, double xpos, double ypos);
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
+
+    // Draw / Calculate
 void RenderText(Shader& s, std::string text, float x, float y, float scale, glm::vec3 color);
 void drawNumbers(Shader textShader);
+Grid calculate_grid(float scale);
+
+    // Helper Functions
 std::string trimFloat(float value);
 float nearestMultiple(float x, float z);
+
+// ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+// OPENGL SETUP
 
 int main()
 {
@@ -93,7 +148,10 @@ int main()
 	Shader ourShader("shader.vs", "shader.fs");
     Shader textShader("text.vs", "text.fs");
 
-    // Initialize Freetype
+    // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+    // SETUP TEXT RENDERING
+
+        // Initialize Freetype
     FT_Library ft;
     if (FT_Init_FreeType(&ft))
         std::cout << "ERROR::FREETYPE: Could not init FreeType Library" <<
@@ -107,7 +165,7 @@ int main()
     if (FT_Load_Char(face, 'X', FT_LOAD_RENDER))
         std::cout << "ERROR::FREETYTPE: Failed to load Glyph" << std::endl;
 
-    // Load first 128 ASCII Characters 
+        // Load first 128 ASCII Characters 
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // no byte-alignment restriction
     for (unsigned char c = 0; c < 128; c++)
     {
@@ -142,7 +200,7 @@ int main()
         texture,
         glm::ivec2(face->glyph->bitmap.width, face->glyph->bitmap.rows),
         glm::ivec2(face->glyph->bitmap_left, face->glyph->bitmap_top),
-        face->glyph->advance.x
+        static_cast<unsigned int>(face->glyph->advance.x)
         };
         Characters.insert(std::pair<char, Character>(c, character));
     }
@@ -150,11 +208,11 @@ int main()
     FT_Done_Face(face);
     FT_Done_FreeType(ft);
 
-    // Set up VAO and VBO
-    glGenVertexArrays(1, &VAO);
-    glGenBuffers(1, &VBO);
-    glBindVertexArray(VAO);
-    glBindBuffer(GL_ARRAY_BUFFER, VBO);
+        // Set up VAO and VBO
+    glGenVertexArrays(1, &Text_VAO);
+    glGenBuffers(1, &Text_VBO);
+    glBindVertexArray(Text_VAO);
+    glBindBuffer(GL_ARRAY_BUFFER, Text_VBO);
     glBufferData(GL_ARRAY_BUFFER, sizeof(float) * 6 * 4, NULL, GL_DYNAMIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(float), 0);
@@ -165,12 +223,11 @@ int main()
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
 
-    //--------------------------------------------------------------------------
-    // LINES
+    // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+    // CALCULATE FUNCTION
 
-    // Set up parser
-        // Value storage for variable x
-    double x = 0.0;
+        // Set up parser
+    double x = 0.0; // Value storage for variable x
 
         // Set up symbol table
     exprtk::symbol_table<double> symbols;
@@ -190,40 +247,48 @@ int main()
         return 1;
     }
 
-    //40px per unit
-    std::vector<float> vertices;
+        // Graphing variables
+    std::vector<float> vertices; // Hold graph's vertices
+    int span = 120000; // X axis span of graph (from where to where it draws)
+    float previous = 0.0f; // Hold previous y value
 
-    const float scale = 40.0f;
-    int span = 120000;
-    float previous = 0.0f;
-
-    for (long long k = -span; k <= span; k++) {
+        // Calculate function points
+    for (long long k = -span; k <= span; k++)
+    {
+        // 1. Input value for the parser
         x = k * 0.001;
-        double y = expression.value();
 
-        // Turn from mathematical realm to digital
-        x = (float)x * scale;
-        y = (float)y * scale;
+        // 2. Evaluate expression
+        double y_double = expression.value();
 
-        if (k != -span && !std::isinf(previous)) {
-            if (abs(y - previous) > 10000)
-                y = std::numeric_limits<double>::infinity();
+        // 3. Convert into float for OpenGL
+        float xf = static_cast<float>(x * scale);
+        float yf = static_cast<float>(y_double * scale);
+
+        // 4. Break graph when there's a vertical asymptote
+        if (k != -span && !std::isinf(previous))
+        {
+            if (fabsf(yf - previous) > 10000.0f)
+                yf = std::numeric_limits<float>::infinity();
         }
 
-        previous = y;
+        previous = yf;
 
-        // Coordinates
-        vertices.push_back(x);
-        vertices.push_back(y);
+        // 5. Push vertices
+        vertices.push_back(xf);
+        vertices.push_back(yf);
         vertices.push_back(0.0f);
 
-        // Colors
+        // 6. Push colors
         vertices.push_back(1.0f);
         vertices.push_back(0.0f);
         vertices.push_back(0.0f);
     }
 
-    // AXIS
+    // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+    // CALCULATE AXIS AND GRID
+
+    // Axis vertices
     std::vector<float> axis = {
         -11000.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
         11000.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
@@ -233,57 +298,11 @@ int main()
         0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f
     };
 
-    // GRID
-    const float range = 4020.0f;
+    // Call function to calculate grid values (vertices and indices)
+    Grid grid = calculate_grid(scale);
 
-    std::vector<float> gridVertices;
-    std::vector<unsigned int> gridIndices;
-
-    int index = 0;
-
-    // Vertical lines (parallel to Y axis)
-    for (float x = -range; x <= range; x += scale) {
-        gridVertices.push_back(x + 20); gridVertices.push_back(-range + 20); gridVertices.push_back(0.0f);
-
-        // Add colors
-        gridVertices.push_back(220.0f / 255.0f);
-        gridVertices.push_back(222.0f / 255.0f);
-        gridVertices.push_back(220.0f / 255.0f);
-
-        gridVertices.push_back(x + 20); gridVertices.push_back(range + 20); gridVertices.push_back(0.0f);
-
-        // Add colors
-        gridVertices.push_back(220.0f / 255.0f);
-        gridVertices.push_back(222.0f / 255.0f);
-        gridVertices.push_back(220.0f / 255.0f);
-
-        gridIndices.push_back(index);
-        gridIndices.push_back(index + 1);
-        index += 2;
-    }
-
-    // Horizontal lines (parallel to X axis)
-    for (float y = -range; y <= range; y += scale) {
-        gridVertices.push_back(-range + 20); gridVertices.push_back(y + 20); gridVertices.push_back(0.0f);
-
-        // Add colors
-        gridVertices.push_back(220.0f / 255.0f);
-        gridVertices.push_back(222.0f / 255.0f);
-        gridVertices.push_back(220.0f / 255.0f);
-
-        gridVertices.push_back(range + 20); gridVertices.push_back(y + 20); gridVertices.push_back(0.0f);
-
-        // Add colors
-        gridVertices.push_back(220.0f / 255.0f);
-        gridVertices.push_back(222.0f / 255.0f);
-        gridVertices.push_back(220.0f / 255.0f);
-
-        gridIndices.push_back(index);
-        gridIndices.push_back(index + 1);
-        index += 2;
-
-    }
-
+    // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+    // SETUP VBOs, VAOs, EBOs FOR FUNCTION, AXIS AND GRID
 
     unsigned int Function_VBO, Function_VAO, Axis_VBO, Axis_VAO, Grid_VBO, Grid_VAO, Grid_EBO;
 
@@ -295,60 +314,72 @@ int main()
     glGenBuffers(1, &Grid_VBO);
     glGenBuffers(1, &Grid_EBO);
 
-    // -------------------- CURVE VAO --------------------
+        // -------------------- GRAPH VAO --------------------
     glBindVertexArray(Function_VAO);
 
     // Curve VBO
     glBindBuffer(GL_ARRAY_BUFFER, Function_VBO);
     glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_DYNAMIC_DRAW);
 
+        // Vertices
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
 
+        // Colors
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
 
-    // -------------------- AXIS VAO --------------------
+        // -------------------- AXIS VAO --------------------
     glBindVertexArray(Axis_VAO);
 
     // Axis VBO
     glBindBuffer(GL_ARRAY_BUFFER, Axis_VBO);
     glBufferData(GL_ARRAY_BUFFER, axis.size() * sizeof(float), axis.data(), GL_DYNAMIC_DRAW);
 
+        // Vertices
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
 
+        // Colors
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
 
-    // ----------------- GRID VAO -----------------------
+        // ----------------- GRID VAO -----------------------
     glBindVertexArray(Grid_VAO);
 
+    // Grid VBO
     glBindBuffer(GL_ARRAY_BUFFER, Grid_VBO);
-    glBufferData(GL_ARRAY_BUFFER, gridVertices.size() * sizeof(float), gridVertices.data(), GL_DYNAMIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, grid.vertices.size() * sizeof(float), grid.vertices.data(), GL_DYNAMIC_DRAW);
 
+    // Grid EBO
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, Grid_EBO);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, grid.indices.size() * sizeof(unsigned int), grid.indices.data(), GL_DYNAMIC_DRAW);
+
+        // Vertices
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
 
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, Grid_EBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, gridIndices.size() * sizeof(unsigned int), gridIndices.data(), GL_DYNAMIC_DRAW);
-
+        // Colors
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
 
-
+    // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+    // GAMELOOP
 
     while (!glfwWindowShouldClose(window))
     {
-        // Inputs
+        // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        // Inputs, window, shader's matrices
+
+            // Inputs
         processInput(window);
 
-        // Rendering
+            // Rendering
         glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
-        // Movement
-        float currentFrame = glfwGetTime();
+            // Movement
+        float currentFrame = static_cast<float>(glfwGetTime());
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
 
@@ -362,7 +393,7 @@ int main()
             // Projection Matrix
         glm::mat4 projection = camera2D.GetProjection(800, 800);
 
-        // Draw lines
+        // Setup Shader
         ourShader.use();
 
         // Pass matrices to shaders
@@ -375,20 +406,31 @@ int main()
         int projectionLoc = glGetUniformLocation(ourShader.ID, "projection");
         glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 
+        // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        // Draw grid, axis, function, and numbers
+
         // Draw Grid
+        grid = calculate_grid(scale); // Dynamically generate grid vertices 
+
+        glBindBuffer(GL_ARRAY_BUFFER, Grid_VBO);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizei)grid.vertices.size() * sizeof(float), grid.vertices.data(), GL_DYNAMIC_DRAW);
+
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, Grid_EBO);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizei)grid.indices.size() * sizeof(unsigned int), grid.indices.data(), GL_DYNAMIC_DRAW);
+
         glLineWidth(1.0f);
         glBindVertexArray(Grid_VAO);
-        glDrawElements(GL_LINES, gridIndices.size(), GL_UNSIGNED_INT, 0);
+        glDrawElements(GL_LINES, (GLsizei)grid.indices.size(), GL_UNSIGNED_INT, 0);
 
         // Draw Axis
         glLineWidth(2.0f);
         glBindVertexArray(Axis_VAO);
-        glDrawArrays(GL_LINE_STRIP, 0, axis.size() / 3);
+        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei)axis.size() / 3);
 
         // Draw Function
         glLineWidth(1.0f);
         glBindVertexArray(Function_VAO);
-        glDrawArrays(GL_LINE_STRIP, 0, vertices.size() / 6);
+        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei)vertices.size() / 6);
 
         // Draw Text
         textShader.use();
@@ -397,6 +439,7 @@ int main()
 
         drawNumbers(textShader);
 
+     // End loop
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
@@ -404,18 +447,23 @@ int main()
     glfwTerminate();
     return 0;
 }
+// ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+// WINDOW AND INPUT FUNCTIONS
 
+    // Adjusts the OpenGL viewport when the window is resized.
 void framebuffer_size_callback(GLFWwindow* window, int width, int height)
 {
     glViewport(0, 0, width, height);
 }
 
+    // Handles keyboard input
 void processInput(GLFWwindow* window)
 {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
 }
 
+    // Starts or ends camera dragging based on left mouse button press/release.
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
 {
     double x, y;
@@ -431,17 +479,22 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
     }
 }
 
+    // Updates camera position while dragging the mouse.
 void cursor_position_callback(GLFWwindow* window, double xpos, double ypos)
 {
     camera2D.Drag((float)xpos, (float)ypos, 800.0, 800.0);
 }
 
-
+    // Zooms the camera in or out using the scroll wheel.
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 {
     camera2D.Zoom((float)yoffset, 800.0, 800.0);
 }
 
+// ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+// CALCULATE AND DRAW FUNCTIONS
+
+    // Renders a text string at a given screen position using the loaded font glyphs.
 void RenderText(Shader& s, std::string text, float x, float y, float scale,
     glm::vec3 color)
 {
@@ -450,17 +503,21 @@ void RenderText(Shader& s, std::string text, float x, float y, float scale,
     glUniform3f(glGetUniformLocation(s.ID, "textColor"),
         color.x, color.y, color.z);
     glActiveTexture(GL_TEXTURE0);
-    glBindVertexArray(VAO);
-    // iterate through all characters
+    glBindVertexArray(Text_VAO);
+
+    // iterate through all characters in the string
     std::string::const_iterator c;
     for (c = text.begin(); c != text.end(); c++)
     {
         Character ch = Characters[*c];
+
+        // calculate glyph quad position and size
         float xpos = x + ch.Bearing.x * scale;
         float ypos = y - (ch.Size.y - ch.Bearing.y) * scale;
         float w = ch.Size.x * scale;
         float h = ch.Size.y * scale;
-        // update VBO for each character
+
+        // update VBO with the quad for this character
         float vertices[6][4] = {
         { xpos, ypos + h, 0.0f, 0.0f },
         { xpos, ypos, 0.0f, 1.0f },
@@ -469,29 +526,33 @@ void RenderText(Shader& s, std::string text, float x, float y, float scale,
         { xpos + w, ypos, 1.0f, 1.0f },
         { xpos + w, ypos + h, 1.0f, 0.0f }
         };
-        // render glyph texture over quad
+
+        // bind glyph texture
         glBindTexture(GL_TEXTURE_2D, ch.TextureID);
-        // update content of VBO memory
-        glBindBuffer(GL_ARRAY_BUFFER, VBO);
+
+        // upload vertex data for this glyph
+        glBindBuffer(GL_ARRAY_BUFFER, Text_VBO);
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
-        // render quad
+
+        // draw the character quad
         glDrawArrays(GL_TRIANGLES, 0, 6);
-        // advance cursors for next glyph (advance is 1/64 pixels)
-        x += (ch.Advance >> 6) * scale; // bitshift by 6 (2^6 = 64)
+
+        // move to next character based on glyph advance (in pixels)
+        x += (ch.Advance >> 6) * scale;
     }
+
     glBindVertexArray(0);
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+    // Draws numbers along the grid axes based on zoom level and camera position.
 void drawNumbers(Shader textShader)
 {
     float zoom = camera2D.GetZoom();
 
-    // ------------------------------
-    // OPTION 3: Automatic scaling
-    // ------------------------------
-    float scales[] = {0.5f, 1.0f, 2.0f, 5.0f, 10.0f };
+    // Determine spacing between numbers based on zoom.
+    float scales[] = { 0.5f, 1.0f, 2.0f, 5.0f, 10.0f };
     int count = sizeof(scales) / sizeof(*scales);
 
     // Default in case zoom is larger than last scale
@@ -507,22 +568,23 @@ void drawNumbers(Shader textShader)
         }
     }
 
+    // Adjust text size with zoom level
     font_size = (zoom);
-
-    // --------------------------------------------------------------------------------
 
     float numbers_range_x[2], numbers_range_y[2], reach;
 
+    // Compute how far numbers should be drawn based on zoom
     reach = (zoom * 10);
 
-    numbers_range_x[0] = nearestMultiple((camera2D.position.x / 40.0) - reach, number_span);
-    numbers_range_x[1] = nearestMultiple((camera2D.position.x / 40.0) + reach, number_span);
+    // Compute nearest grid-aligned numeric range for X
+    numbers_range_x[0] = nearestMultiple((camera2D.position.x / 40.0f) - reach, number_span);
+    numbers_range_x[1] = nearestMultiple((camera2D.position.x / 40.0f) + reach, number_span);
 
-    numbers_range_y[0] = nearestMultiple((-camera2D.position.y / 40.0) - reach, number_span);
-    numbers_range_y[1] = nearestMultiple((- camera2D.position.y / 40.0) + reach, number_span);
+    // Same for Y (with inverted axis)
+    numbers_range_y[0] = nearestMultiple((-camera2D.position.y / 40.0f) - reach, number_span);
+    numbers_range_y[1] = nearestMultiple((-camera2D.position.y / 40.0f) + reach, number_span);
 
-    // --------------------------------------------------------------------------------
-
+    // Draw X-axis numbers
     for (float i = numbers_range_x[0]; i <= numbers_range_x[1]; i += number_span)
     {
         std::string text = trimFloat(i);
@@ -530,13 +592,14 @@ void drawNumbers(Shader textShader)
             continue;
 
         if (number_span >= 1.0) {
-            RenderText(textShader, text, (i * 40.0) - (5.0f * text.length()), 5.0f, font_size, glm::vec3(0, 0, 0));
+            RenderText(textShader, text, (i * 40.0f) - (5.0f * text.length()), 5.0f, font_size, glm::vec3(0, 0, 0));
         }
         else {
-            RenderText(textShader, text, (i * 40.0) - 1.0f, 5.0f, font_size, glm::vec3(0, 0, 0));
+            RenderText(textShader, text, (i * 40.0f) - 1.0f, 5.0f, font_size, glm::vec3(0, 0, 0));
         }
-     }
+    }
 
+    // Draw Y-axis numbers
     for (float i = numbers_range_y[0]; i <= numbers_range_y[1]; i += number_span)
     {
         std::string text = trimFloat(i);
@@ -544,16 +607,79 @@ void drawNumbers(Shader textShader)
             continue;
 
         if (number_span >= 1.0) {
-
             RenderText(textShader, text, 5.0f, (float)(i * 40) - 5.0f, font_size, glm::vec3(0, 0, 0));
         }
         else {
             RenderText(textShader, text, 5.0f, (float)(i * 40) - 1.0f, font_size, glm::vec3(0, 0, 0));
         }
     }
-
 }
 
+    // Generates the grid line vertices and indices based on zoom and camera position.
+Grid calculate_grid(float scale)
+{
+    // GRID
+    float zoom = camera2D.GetZoom();
+
+    float range[4];
+    float grid_span = zoom * 400;
+
+    // Compute the visible grid range aligned to nearest multiples.
+    range[0] = nearestMultiple(camera2D.position.x - grid_span, 40) - 20;
+    range[1] = nearestMultiple(camera2D.position.x + grid_span, 40) + 20;
+    range[2] = nearestMultiple(-camera2D.position.y - grid_span, 40) - 20;
+    range[3] = nearestMultiple(-camera2D.position.y + grid_span, 40) + 20;
+
+    std::vector<float> gridVertices;
+    std::vector<unsigned int> gridIndices;
+
+    int index = 0;
+
+    // Vertical grid lines
+    for (float x = range[0]; x <= range[1]; x += scale) {
+        gridVertices.push_back(x + 20); gridVertices.push_back(range[2]); gridVertices.push_back(0.0f);
+        // Add colors
+        gridVertices.push_back(220.0f / 255.0f);
+        gridVertices.push_back(222.0f / 255.0f);
+        gridVertices.push_back(220.0f / 255.0f);
+
+        gridVertices.push_back(x + 20); gridVertices.push_back(range[3]); gridVertices.push_back(0.0f);
+        // Add colors
+        gridVertices.push_back(220.0f / 255.0f);
+        gridVertices.push_back(222.0f / 255.0f);
+        gridVertices.push_back(220.0f / 255.0f);
+
+        gridIndices.push_back(index);
+        gridIndices.push_back(index + 1);
+        index += 2;
+    }
+
+    // Horizontal grid lines
+    for (float y = range[2]; y <= range[3]; y += scale) {
+        gridVertices.push_back(range[0]); gridVertices.push_back(y + 20); gridVertices.push_back(0.0f);
+        // Add colors
+        gridVertices.push_back(220.0f / 255.0f);
+        gridVertices.push_back(222.0f / 255.0f);
+        gridVertices.push_back(220.0f / 255.0f);
+
+        gridVertices.push_back(range[1]); gridVertices.push_back(y + 20); gridVertices.push_back(0.0f);
+        // Add colors
+        gridVertices.push_back(220.0f / 255.0f);
+        gridVertices.push_back(222.0f / 255.0f);
+        gridVertices.push_back(220.0f / 255.0f);
+
+        gridIndices.push_back(index);
+        gridIndices.push_back(index + 1);
+        index += 2;
+    }
+
+    return { gridVertices, gridIndices };
+}
+
+// ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+// HELPER FUNCTIONS
+
+    // Convert a float to the shortest possible string without unnecessary trailing zeros
 std::string trimFloat(float value)
 {
     std::ostringstream oss;
@@ -561,6 +687,7 @@ std::string trimFloat(float value)
     return oss.str();
 }
 
+    // Return the nearest upper multiple of z that is >= x
 float nearestMultiple(float x, float z)
 {
     return z * std::ceil(x / z);
