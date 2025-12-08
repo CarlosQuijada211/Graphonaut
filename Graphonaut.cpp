@@ -227,20 +227,21 @@ int main()
     // CALCULATE FUNCTION
 
         // Set up parser
-    double x = 0.0; // Value storage for variable x
+    double x = 0.0; // Variable used as input for parsed expression
 
-        // Set up symbol table
+        // Set up symbol table for ExprTK
     exprtk::symbol_table<double> symbols;
-    symbols.add_variable("x", x);
-    symbols.add_constants();
+    symbols.add_variable("x", x);      // Allow expression to use variable x
+    symbols.add_constants();           // Add math constants (pi, e, etc.)
 
-        // Set up expression holder
+        // Set up expression holder and bind symbol table
     exprtk::expression<double> expression;
     expression.register_symbol_table(symbols);
-        
-        // Parser
+
+        // Parser object
     exprtk::parser<double> parser;
 
+        // Try to compile the user's expression string
     if (!parser.compile(expr_str, expression))
     {
         std::cerr << "Error: failed to parse expression." << std::endl;
@@ -248,42 +249,99 @@ int main()
     }
 
         // Graphing variables
-    std::vector<float> vertices; // Hold graph's vertices
-    int span = 120000; // X axis span of graph (from where to where it draws)
-    float previous = 0.0f; // Hold previous y value
+    std::vector<float> vertices;     // Stores (position,color) triplets for OpenGL rendering
+    std::vector<float> asymptotes;   // Stores detected x-values where vertical asymptotes occur
 
-        // Calculate function points
+    int span = 100;        // Graph x-range in both directions
+    double cut = 0.001;    // Step size for scanning function (high resolution)
+    float previous = 0.0f; // Previous y-value to detect jumps
+
+    span = span / cut;     // Convert span to number of steps
+
+    // First pass: detect asymptotes
     for (long long k = -span; k <= span; k++)
     {
-        // 1. Input value for the parser
-        x = k * 0.001;
+        // 1. Apply x-value to parser
+        x = (double)k * cut;
 
-        // 2. Evaluate expression
+        // 2. Evaluate expression at x
         double y_double = expression.value();
 
-        // 3. Convert into float for OpenGL
+        // 3. Convert to float for OpenGL scaling
         float xf = static_cast<float>(x * scale);
         float yf = static_cast<float>(y_double * scale);
 
-        // 4. Break graph when there's a vertical asymptote
+        // 4. Detect vertical asymptotes by checking large jumps in y
         if (k != -span && !std::isinf(previous))
         {
-            if (fabsf(yf - previous) > 10000.0f)
+            if (fabsf(yf - previous) > 100000.0f)
+            {
+                yf = std::numeric_limits<float>::infinity(); // Mark as asymptote
+                asymptotes.push_back(x);                    // Store asymptote x-position
+            }
+        }
+
+        previous = yf;
+    }
+
+    // Reset graphing parameters for actual vertex generation
+    span = 100;
+    cut = 0.01;
+    float colors[3] = { 1.0f, 0.0f, 0.0f }; // Base color (red)
+
+    double k = -span;
+    previous = 0.0f;
+
+    // Second pass: generate vertices, using finer step near asymptotes
+    while (k <= span)
+    {
+        double local_cut = 0.01; // Default step size per iteration
+
+        // Check if we are near an asymptote, and refine resolution if so
+        for (float ax : asymptotes)
+        {
+            if (fabs(k - ax) < 0.05)
+            {
+                local_cut = 0.001; // Smaller step near asymptote
+                colors[0] = 0.0f;  // Change color (black)
+                break;
+            }
+            else
+            {
+                colors[0] = 1.0f; // Normal color
+            }
+        }
+
+        // Evaluate expression at current k
+        x = k;
+        double y_double = expression.value();
+
+        // Convert to display-space floats
+        float xf = static_cast<float>(x * scale);
+        float yf = static_cast<float>(y_double * scale);
+
+        // Detect sudden jumps and mark as infinite (break in line)
+        if (!std::isinf(previous))
+        {
+            if (fabs(yf - previous) > 10000.0f)
                 yf = std::numeric_limits<float>::infinity();
         }
 
         previous = yf;
 
-        // 5. Push vertices
+        // Push vertex position
         vertices.push_back(xf);
         vertices.push_back(yf);
         vertices.push_back(0.0f);
 
-        // 6. Push colors
-        vertices.push_back(1.0f);
+        // Push vertex color
+        vertices.push_back(colors[0]);
         vertices.push_back(0.0f);
         vertices.push_back(0.0f);
-    }
+
+        // Advance x by dynamically chosen step size
+        k += local_cut;
+    } 
 
     // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
     // CALCULATE AXIS AND GRID
