@@ -15,6 +15,7 @@ Sections:
     GameLoop
         Inputs, window, shader's matrices
         Draw grid, axis, function, and numbers
+        Handle Text input
     Window and Input Functions
     Draw and Calculate Functions
     Helper Functions
@@ -87,6 +88,9 @@ float lastFrame = 0.0f;
     // Graphing variables
 const float scale = 40.0f;
 
+    // User input
+std::string Equation = "";
+
 // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
 // INITIATE FUNCTIONS
 
@@ -96,6 +100,8 @@ void processInput(GLFWwindow* window);
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);
 void cursor_position_callback(GLFWwindow* window, double xpos, double ypos);
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
+void charCallback(GLFWwindow* window, unsigned int codepoint);
+void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
 
     // Draw / Calculate
 void RenderText(Shader& s, std::string text, float x, float y, float scale, glm::vec3 color);
@@ -122,7 +128,7 @@ int main()
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    GLFWwindow* window = glfwCreateWindow(800, 800, "Graphonaut", NULL, NULL);
+    GLFWwindow* window = glfwCreateWindow(1400, 800, "Graphonaut", NULL, NULL);
     if (window == NULL)
     {
         std::cout << "Failed to create GLFW window" << std::endl;
@@ -137,12 +143,13 @@ int main()
         return -1;
     }
 
-    glViewport(0, 0, 800, 800);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
     glfwSetMouseButtonCallback(window, mouse_button_callback);
     glfwSetCursorPosCallback(window, cursor_position_callback);
     glfwSetScrollCallback(window, scroll_callback);
+    glfwSetCharCallback(window, charCallback);
+    glfwSetKeyCallback(window, keyCallback);
 
     // Initialize our Shader Program
 	Shader ourShader("shader.vs", "shader.fs");
@@ -359,18 +366,29 @@ int main()
     // Call function to calculate grid values (vertices and indices)
     Grid grid = calculate_grid(scale);
 
+    // Calculate Text Box
+    std::vector<float> box = {
+        // x, y
+       30.0f, 690.0f, 0.0f, 0.0f, 0.0f, 0.0f,  // bottom-left
+       570.0f,690.0f, 0.0f, 0.0f, 0.0f, 0.0f,    // bottom-right
+       570.0f, 730.0f, 0.0f, 0.0f, 0.0f, 0.0f,    // top-right
+       30.0f, 730.0f, 0.0f, 0.0f, 0.0f, 0.0f    // top-left
+    };
+
     // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
     // SETUP VBOs, VAOs, EBOs FOR FUNCTION, AXIS AND GRID
 
-    unsigned int Function_VBO, Function_VAO, Axis_VBO, Axis_VAO, Grid_VBO, Grid_VAO, Grid_EBO;
+    unsigned int Function_VBO, Function_VAO, Axis_VBO, Axis_VAO, Grid_VBO, Grid_VAO, Grid_EBO, Box_VBO, Box_VAO;
 
     glGenVertexArrays(1, &Function_VAO);
     glGenVertexArrays(1, &Axis_VAO);
     glGenVertexArrays(1, &Grid_VAO);
+    glGenVertexArrays(1, &Box_VAO);
     glGenBuffers(1, &Function_VBO);
     glGenBuffers(1, &Axis_VBO);
     glGenBuffers(1, &Grid_VBO);
     glGenBuffers(1, &Grid_EBO);
+    glGenBuffers(1, &Box_VBO);
 
         // -------------------- GRAPH VAO --------------------
     glBindVertexArray(Function_VAO);
@@ -421,6 +439,21 @@ int main()
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
 
+    // ----------------- TEXT BOX -----------------------
+    
+    glBindVertexArray(Box_VAO);
+
+    // Box VBO
+    glBindBuffer(GL_ARRAY_BUFFER, Box_VBO);
+    glBufferData(GL_ARRAY_BUFFER, box.size() * sizeof(float), box.data(), GL_DYNAMIC_DRAW);
+
+    // Vertices
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+
     // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
     // GAMELOOP
 
@@ -428,6 +461,8 @@ int main()
     {
         // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
         // Inputs, window, shader's matrices
+
+        glViewport(0, 0, 800, 800);
 
             // Inputs
         processInput(window);
@@ -497,9 +532,42 @@ int main()
 
         drawNumbers(textShader);
 
+
+        // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        // Handle Text Input
+
+        glViewport(800, 0, 600, 800);
+
+        textShader.use();
+        glm::mat4 textProj = glm::ortho(0.0f, 600.0f, 0.0f, 800.0f);
+        textShader.setMat4("projection", textProj);
+
+        glfwPollEvents();
+
+        double t = glfwGetTime();
+
+        // Make a temporary string for drawing (do NOT modify Equation)
+        std::string renderStr = Equation;
+
+        // Blink: cursor visible for 0.5 seconds, invisible for 0.5
+        if (fmod(t, 1.0) < 0.5)
+            renderStr.push_back('|');
+
+        // Draw it
+        RenderText(textShader, renderStr, 30.0f, 700.0f, 2.0f, glm::vec3(0, 0, 0));
+
+        ourShader.use();
+
+        glm::mat4 uiProjection = glm::ortho(0.0f, 600.0f, 0.0f, 800.0f);
+        ourShader.setMat4("projection", uiProjection);
+        ourShader.setMat4("view", glm::mat4(1.0f));
+        ourShader.setMat4("model", glm::mat4(1.0f));
+
+        glBindVertexArray(Box_VAO);
+        glDrawArrays(GL_LINE_LOOP, 0, 4);
+
      // End loop
         glfwSwapBuffers(window);
-        glfwPollEvents();
     }
 
     glfwTerminate();
@@ -548,6 +616,41 @@ void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 {
     camera2D.Zoom((float)yoffset, 800.0, 800.0);
 }
+
+void charCallback(GLFWwindow* window, unsigned int codepoint)
+{
+    // Only handle regular ASCII input for equation
+    if (codepoint > 255)
+        return;
+
+    char c = static_cast<char>(codepoint);
+
+    // Digits
+    if (c >= '0' && c <= '9')
+    {
+        Equation.push_back(c);
+        return;
+    }
+
+    // Math symbols + space
+    const std::string allowed = "+-*/().^%x ";
+    if (allowed.find(c) != std::string::npos)
+    {
+        Equation.push_back(c);
+        return;
+    }
+}
+
+
+void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods)
+{
+    if (key == GLFW_KEY_BACKSPACE && (action == GLFW_PRESS || action == GLFW_REPEAT))
+    {
+        if (!Equation.empty())
+            Equation.pop_back();
+    }
+}
+
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
 // CALCULATE AND DRAW FUNCTIONS

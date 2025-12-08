@@ -36,8 +36,12 @@ public:
     // Called when mouse button pressed
     void StartDrag(float mouseX, float mouseY)
     {
-        dragging = true;
-        lastMouse = glm::vec2(mouseX, mouseY);
+
+        if (mouseX < 800.0f)
+        {
+            dragging = true;
+            lastMouse = glm::vec2(mouseX, mouseY);
+        }
     }
 
     // Called when mouse button released

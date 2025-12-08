@@ -52,13 +52,13 @@
     <None Include="shader.fs">
       <Filter>Source Files\Shaders\Fragment</Filter>
     </None>
-    <None Include="shader.vs">
-      <Filter>Source Files\Shaders\Fragment</Filter>
-    </None>
-    <None Include="text.fs">
+    <None Include="text.vs">
       <Filter>Source Files\Shaders\Vertex</Filter>
     </None>
-    <None Include="text.vs">
+    <None Include="text.fs">
+      <Filter>Source Files\Shaders\Fragment</Filter>
+    </None>
+    <None Include="shader.vs">
       <Filter>Source Files\Shaders\Vertex</Filter>
     </None>
   </ItemGroup>
