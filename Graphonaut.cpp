@@ -87,9 +87,12 @@ float lastFrame = 0.0f;
 
     // Graphing variables
 const float scale = 40.0f;
+std::vector<float>vertices;
 
     // User input
 std::string Equation = "";
+std::string Calc_equation = "";
+int change = 0;
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
 // INITIATE FUNCTIONS
@@ -107,6 +110,7 @@ void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods
 void RenderText(Shader& s, std::string text, float x, float y, float scale, glm::vec3 color);
 void drawNumbers(Shader textShader);
 Grid calculate_grid(float scale);
+int calculateFunction(std::string expr_str, float scale);
 
     // Helper Functions
 std::string trimFloat(float value);
@@ -118,9 +122,8 @@ float nearestMultiple(float x, float z);
 int main()
 {
     // Ask for expression
-    std::string expr_str;
-    std::cout << "Enter an expression in terms of x (e.g. 3*sin(x)+2/x): ";
-    std::getline(std::cin, expr_str);
+    std::string expr_str = "101";
+    std::string prev_str = "none";
 
     // Set up window
     glfwInit();
@@ -167,7 +170,7 @@ int main()
     if (FT_New_Face(ft, "fonts/ARIAL.ttf", 0, &face))
         std::cout << "ERROR::FREETYPE: Failed to load font" << std::endl;
 
-    FT_Set_Pixel_Sizes(face, 0, 16);
+    FT_Set_Pixel_Sizes(face, 0, 64);
 
     if (FT_Load_Char(face, 'X', FT_LOAD_RENDER))
         std::cout << "ERROR::FREETYTPE: Failed to load Glyph" << std::endl;
@@ -231,135 +234,18 @@ int main()
 
 
     // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
-    // CALCULATE FUNCTION
-
-        // Set up parser
-    double x = 0.0; // Variable used as input for parsed expression
-
-        // Set up symbol table for ExprTK
-    exprtk::symbol_table<double> symbols;
-    symbols.add_variable("x", x);      // Allow expression to use variable x
-    symbols.add_constants();           // Add math constants (pi, e, etc.)
-
-        // Set up expression holder and bind symbol table
-    exprtk::expression<double> expression;
-    expression.register_symbol_table(symbols);
-
-        // Parser object
-    exprtk::parser<double> parser;
-
-        // Try to compile the user's expression string
-    if (!parser.compile(expr_str, expression))
-    {
-        std::cerr << "Error: failed to parse expression." << std::endl;
-        return 1;
-    }
-
-        // Graphing variables
-    std::vector<float> vertices;     // Stores (position,color) triplets for OpenGL rendering
-    std::vector<float> asymptotes;   // Stores detected x-values where vertical asymptotes occur
-
-    int span = 100;        // Graph x-range in both directions
-    double cut = 0.001;    // Step size for scanning function (high resolution)
-    float previous = 0.0f; // Previous y-value to detect jumps
-
-    span = span / cut;     // Convert span to number of steps
-
-    // First pass: detect asymptotes
-    for (long long k = -span; k <= span; k++)
-    {
-        // 1. Apply x-value to parser
-        x = (double)k * cut;
-
-        // 2. Evaluate expression at x
-        double y_double = expression.value();
-
-        // 3. Convert to float for OpenGL scaling
-        float xf = static_cast<float>(x * scale);
-        float yf = static_cast<float>(y_double * scale);
-
-        // 4. Detect vertical asymptotes by checking large jumps in y
-        if (k != -span && !std::isinf(previous))
-        {
-            if (fabsf(yf - previous) > 100000.0f)
-            {
-                yf = std::numeric_limits<float>::infinity(); // Mark as asymptote
-                asymptotes.push_back(x);                    // Store asymptote x-position
-            }
-        }
-
-        previous = yf;
-    }
-
-    // Reset graphing parameters for actual vertex generation
-    span = 100;
-    cut = 0.01;
-    float colors[3] = { 1.0f, 0.0f, 0.0f }; // Base color (red)
-
-    double k = -span;
-    previous = 0.0f;
-
-    // Second pass: generate vertices, using finer step near asymptotes
-    while (k <= span)
-    {
-        double local_cut = 0.01; // Default step size per iteration
-
-        // Check if we are near an asymptote, and refine resolution if so
-        for (float ax : asymptotes)
-        {
-            if (fabs(k - ax) < 0.05)
-            {
-                local_cut = 0.001; // Smaller step near asymptote
-                colors[0] = 0.0f;  // Change color (black)
-                break;
-            }
-            else
-            {
-                colors[0] = 1.0f; // Normal color
-            }
-        }
-
-        // Evaluate expression at current k
-        x = k;
-        double y_double = expression.value();
-
-        // Convert to display-space floats
-        float xf = static_cast<float>(x * scale);
-        float yf = static_cast<float>(y_double * scale);
-
-        // Detect sudden jumps and mark as infinite (break in line)
-        if (!std::isinf(previous))
-        {
-            if (fabs(yf - previous) > 10000.0f)
-                yf = std::numeric_limits<float>::infinity();
-        }
-
-        previous = yf;
-
-        // Push vertex position
-        vertices.push_back(xf);
-        vertices.push_back(yf);
-        vertices.push_back(0.0f);
-
-        // Push vertex color
-        vertices.push_back(colors[0]);
-        vertices.push_back(0.0f);
-        vertices.push_back(0.0f);
-
-        // Advance x by dynamically chosen step size
-        k += local_cut;
-    } 
+    calculateFunction(expr_str, scale);
 
     // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
     // CALCULATE AXIS AND GRID
 
     // Axis vertices
     std::vector<float> axis = {
-        -11000.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-        11000.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        -4000.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        4000.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
         0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-        0.0f, 11000.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-        0.0f, -11000.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 4000.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, -4000.0f, 0.0f, 0.0f, 0.0f, 0.0f,
         0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f
     };
 
@@ -464,14 +350,14 @@ int main()
 
         glViewport(0, 0, 800, 800);
 
-            // Inputs
+        // Inputs
         processInput(window);
 
-            // Rendering
+        // Rendering
         glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
-            // Movement
+        // Movement
         float currentFrame = static_cast<float>(glfwGetTime());
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
@@ -480,10 +366,10 @@ int main()
             // Model Matrix
         glm::mat4 model = glm::mat4(1.0f);
 
-            // View Matrix
+        // View Matrix
         glm::mat4 view = camera2D.GetView();
 
-            // Projection Matrix
+        // Projection Matrix
         glm::mat4 projection = camera2D.GetProjection(800, 800);
 
         // Setup Shader
@@ -521,6 +407,24 @@ int main()
         glDrawArrays(GL_LINE_STRIP, 0, (GLsizei)axis.size() / 3);
 
         // Draw Function
+
+        if (change == 1)
+        {
+            std::cout << Equation << std::endl;
+
+            Calc_equation = Equation;
+
+            if (Equation.empty())
+                Calc_equation = "101";
+
+            if (calculateFunction(Calc_equation, scale) == 0)
+            {
+                glBindBuffer(GL_ARRAY_BUFFER, Function_VBO);
+                glBufferData(GL_ARRAY_BUFFER, (GLsizei)vertices.size() * sizeof(float), vertices.data(), GL_DYNAMIC_DRAW);
+            }
+            change = 0;
+        }
+
         glLineWidth(1.0f);
         glBindVertexArray(Function_VAO);
         glDrawArrays(GL_LINE_STRIP, 0, (GLsizei)vertices.size() / 6);
@@ -536,37 +440,54 @@ int main()
         // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
         // Handle Text Input
 
+        // Set viewport for the UI text area (right side of the screen)
         glViewport(800, 0, 600, 800);
 
+        // Activate text shader and set orthographic projection for 2D text
         textShader.use();
         glm::mat4 textProj = glm::ortho(0.0f, 600.0f, 0.0f, 800.0f);
         textShader.setMat4("projection", textProj);
 
+        // Cache previous equation (used to detect edits)
+        std::string prev_equation = Equation;
+
+        // Process keyboard / mouse input
         glfwPollEvents();
 
+        // Detect if the equation string changed this frame
+        if (prev_equation != Equation)
+            change = 1;   // Equation modified → re-evaluate
+        else
+            change = 0;   // No change this frame
+
+        // Current time (for blinking cursor)
         double t = glfwGetTime();
 
-        // Make a temporary string for drawing (do NOT modify Equation)
+        // Rendered string (separate from Equation so we can add cursor)
         std::string renderStr = Equation;
 
-        // Blink: cursor visible for 0.5 seconds, invisible for 0.5
+        // Add blinking cursor: visible for 0.5 seconds, hidden for 0.5
         if (fmod(t, 1.0) < 0.5)
             renderStr.push_back('|');
 
-        // Draw it
-        RenderText(textShader, renderStr, 30.0f, 700.0f, 2.0f, glm::vec3(0, 0, 0));
+        // Draw the text input string
+        font_size = 0.5f;
+        RenderText(textShader, renderStr, 30.0f, 700.0f, font_size, glm::vec3(0, 0, 0));
 
+        // Switch back to the main shader for UI box rendering
         ourShader.use();
 
+        // Set orthographic projection for UI shapes (same space as text)
         glm::mat4 uiProjection = glm::ortho(0.0f, 600.0f, 0.0f, 800.0f);
         ourShader.setMat4("projection", uiProjection);
         ourShader.setMat4("view", glm::mat4(1.0f));
         ourShader.setMat4("model", glm::mat4(1.0f));
 
+        // Draw the input box outline
         glBindVertexArray(Box_VAO);
         glDrawArrays(GL_LINE_LOOP, 0, 4);
 
-     // End loop
+        // End loop → display rendered frame
         glfwSwapBuffers(window);
     }
 
@@ -619,20 +540,28 @@ void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
 
 void charCallback(GLFWwindow* window, unsigned int codepoint)
 {
-    // Only handle regular ASCII input for equation
+    // Only handle standard ASCII range
     if (codepoint > 255)
         return;
 
     char c = static_cast<char>(codepoint);
 
-    // Digits
+    // --- Digits ---
     if (c >= '0' && c <= '9')
     {
         Equation.push_back(c);
         return;
     }
 
-    // Math symbols + space
+    // --- Letters (A–Z, a–z) ---
+    if ((c >= 'a' && c <= 'z') ||
+        (c >= 'A' && c <= 'Z'))
+    {
+        Equation.push_back(c);
+        return;
+    }
+
+    // --- Math symbols + space ---
     const std::string allowed = "+-*/().^%x ";
     if (allowed.find(c) != std::string::npos)
     {
@@ -640,6 +569,7 @@ void charCallback(GLFWwindow* window, unsigned int codepoint)
         return;
     }
 }
+
 
 
 void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods)
@@ -731,6 +661,7 @@ void drawNumbers(Shader textShader)
 
     // Scale the font in proportion to zoom level.
     font_size = (zoom);
+    font_size = font_size / 4; // Adjust to higher text resolution
 
     float numbers_range_x[2], numbers_range_y[2], reach;
 
@@ -884,6 +815,177 @@ Grid calculate_grid(float scale)
 
     return { gridVertices, gridIndices };
 }
+
+int calculateFunction(std::string expr_str, float scale)
+{
+    std::vector<float> asymptotes;
+
+    // ---------------------------------------------------
+    // SETUP: Initialize ExprTK parser for user expression
+    // ---------------------------------------------------
+    //
+    // We create a variable `x` that the parsed expression
+    // can reference, register it in a symbol table, and
+    // compile the user-provided expression string.
+    //
+
+    double x = 0.0; // Input variable for the function
+
+    exprtk::symbol_table<double> symbols;
+    symbols.add_variable("x", x);
+    symbols.add_constants();
+
+    exprtk::expression<double> expression;
+    expression.register_symbol_table(symbols);
+
+    exprtk::parser<double> parser;
+
+    // Attempt to compile the expression.
+    // If it fails (syntax error, unknown symbols, etc.),
+    // return an error code.
+    if (!parser.compile(expr_str, expression))
+    {
+        return 1;
+    }
+
+    // ---------------------------------------------------
+    // FIRST PASS – SCAN FOR DOMAIN BREAKS & ASYMPTOTES
+    // ---------------------------------------------------
+    //
+    // We sweep across a wide x-range with a very fine step.
+    // Any point where the expression produces NaN/INF or
+    // jumps abruptly is considered a vertical asymptote.
+    // We also detect the left and rightmost valid x-limits.
+    //
+
+    vertices.clear();
+    asymptotes.clear();
+
+    int span = 100;
+    double cut = 0.001;              // Extremely fine sampling for asymptote detection
+    float previous = 0.0f;
+
+    double x_limits[2] = { -100.1, 100.1 }; // Placeholder; replaced when valid points found
+
+    span = span / cut; // Total number of steps in each direction
+
+    for (long long k = -span; k <= span; k++)
+    {
+        x = (double)k * cut;
+        double y_double = expression.value();
+
+        // If the function is undefined or infinite,
+        // register an asymptote at this x-value.
+        if (std::isnan(y_double) || std::isinf(y_double))
+        {
+            asymptotes.push_back(x);
+            previous = std::numeric_limits<float>::infinity();
+            continue;
+        }
+
+        // Scaled coordinate values
+        float xf = static_cast<float>(x * scale);
+        float yf = static_cast<float>(y_double * scale);
+
+        // Detect sudden major jumps (likely a vertical asymptote)
+        if (k != -span && !std::isinf(previous))
+        {
+            if (fabsf(yf - previous) > 100000.0f)
+            {
+                yf = std::numeric_limits<float>::infinity();
+                asymptotes.push_back(x);
+            }
+        }
+
+        previous = yf;
+
+        // Establish plotting bounds: skip extreme values,
+        // but record valid x-range for later (2nd pass).
+        if (y_double > 100 || y_double < -100)
+            continue;
+        else {
+            if (x_limits[0] == -100.1)
+                x_limits[0] = x; // First valid left limit
+            x_limits[1] = x;     // Last valid right limit
+        }
+    }
+
+    // ---------------------------------------------------
+    // SECOND PASS – GENERATE GRAPH VERTICES
+    // ---------------------------------------------------
+    //
+    // Using the refined x-limits and identified asymptotes,
+    // we rescan the interval but with an adaptive resolution:
+    //
+    // • normal regions: coarse step (0.05)
+    // • near asymptotes: fine step (0.001)
+    //
+    // Points are added to a vertex array along with color
+    // information (red normally; darkened near asymptotes).
+    //
+
+    span = 100;
+    cut = 0.01;
+
+    float colors[3] = { 1.0f, 0.0f, 0.0f }; // Default color (red)
+
+    double k = x_limits[0];
+    previous = 0.0f;
+
+    while (k <= x_limits[1] + 1.0)
+    {
+        double local_cut = 0.05; // Normal resolution
+
+        // Check if we are close to a vertical asymptote.
+        // If so:
+        //   – use finer resolution
+        //   – darken the color to mark the region
+        for (float ax : asymptotes)
+        {
+            if (fabs(k - ax) < 0.05)
+            {
+                local_cut = 0.001;
+                colors[0] = 0.0f; // Near-asymptote color
+                break;
+            }
+            else
+            {
+                colors[0] = 1.0f; // Normal color
+            }
+        }
+
+        // Evaluate at current x
+        x = k;
+        double y_double = expression.value();
+
+        float xf = static_cast<float>(x * scale);
+        float yf = static_cast<float>(y_double * scale);
+
+        // Mark sudden jumps (visual discontinuity)
+        if (!std::isinf(previous))
+        {
+            if (fabs(yf - previous) > 10000.0f)
+                yf = std::numeric_limits<float>::infinity();
+        }
+
+        previous = yf;
+
+        // Push vertex coordinates
+        vertices.push_back(xf);
+        vertices.push_back(yf);
+        vertices.push_back(0.0f);
+
+        // Push vertex color (R, G, B)
+        vertices.push_back(colors[0]);
+        vertices.push_back(0.0f);
+        vertices.push_back(0.0f);
+
+        k += local_cut;
+    }
+
+    return 0; // Successful computation
+}
+
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
 // HELPER FUNCTIONS
