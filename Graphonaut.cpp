@@ -46,6 +46,7 @@ Sections:
     // Math
 #include "exprtk.hpp"
 #include <limits>
+#include <cmath>
 
     // Text rendering
 #include <ft2build.h>
@@ -115,6 +116,7 @@ int calculateFunction(std::string expr_str, float scale);
     // Helper Functions
 std::string trimFloat(float value);
 float nearestMultiple(float x, float z);
+bool isExactInteger(double x);
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
 // OPENGL SETUP
@@ -410,7 +412,6 @@ int main()
 
         if (change == 1)
         {
-            std::cout << Equation << std::endl;
 
             Calc_equation = Equation;
 
@@ -816,19 +817,29 @@ Grid calculate_grid(float scale)
     return { gridVertices, gridIndices };
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 int calculateFunction(std::string expr_str, float scale)
 {
-    std::vector<float> asymptotes;
-
-    // ---------------------------------------------------
-    // SETUP: Initialize ExprTK parser for user expression
-    // ---------------------------------------------------
-    //
-    // We create a variable `x` that the parsed expression
-    // can reference, register it in a symbol table, and
-    // compile the user-provided expression string.
-    //
-
     double x = 0.0; // Input variable for the function
 
     exprtk::symbol_table<double> symbols;
@@ -840,151 +851,119 @@ int calculateFunction(std::string expr_str, float scale)
 
     exprtk::parser<double> parser;
 
-    // Attempt to compile the expression.
-    // If it fails (syntax error, unknown symbols, etc.),
-    // return an error code.
     if (!parser.compile(expr_str, expression))
     {
         return 1;
     }
 
-    // ---------------------------------------------------
-    // FIRST PASS – SCAN FOR DOMAIN BREAKS & ASYMPTOTES
-    // ---------------------------------------------------
-    //
-    // We sweep across a wide x-range with a very fine step.
-    // Any point where the expression produces NaN/INF or
-    // jumps abruptly is considered a vertical asymptote.
-    // We also detect the left and rightmost valid x-limits.
-    //
-
     vertices.clear();
-    asymptotes.clear();
 
-    int span = 100;
-    double cut = 0.001;              // Extremely fine sampling for asymptote detection
+    double k = -110.0;
+    double current_y;
+    double next_y;
+    double local_cut = 0.01; // Normal resolution
     float previous = 0.0f;
 
-    double x_limits[2] = { -100.1, 100.1 }; // Placeholder; replaced when valid points found
+    int start = 0;
 
-    span = span / cut; // Total number of steps in each direction
-
-    for (long long k = -span; k <= span; k++)
+    while (k <= 100.0)
     {
-        x = (double)k * cut;
-        double y_double = expression.value();
 
-        // If the function is undefined or infinite,
-        // register an asymptote at this x-value.
-        if (std::isnan(y_double) || std::isinf(y_double))
-        {
-            asymptotes.push_back(x);
-            previous = std::numeric_limits<float>::infinity();
-            continue;
-        }
-
-        // Scaled coordinate values
-        float xf = static_cast<float>(x * scale);
-        float yf = static_cast<float>(y_double * scale);
-
-        // Detect sudden major jumps (likely a vertical asymptote)
-        if (k != -span && !std::isinf(previous))
-        {
-            if (fabsf(yf - previous) > 100000.0f)
-            {
-                yf = std::numeric_limits<float>::infinity();
-                asymptotes.push_back(x);
-            }
-        }
-
-        previous = yf;
-
-        // Establish plotting bounds: skip extreme values,
-        // but record valid x-range for later (2nd pass).
-        if (y_double > 100 || y_double < -100)
-            continue;
-        else {
-            if (x_limits[0] == -100.1)
-                x_limits[0] = x; // First valid left limit
-            x_limits[1] = x;     // Last valid right limit
-        }
-    }
-
-    // ---------------------------------------------------
-    // SECOND PASS – GENERATE GRAPH VERTICES
-    // ---------------------------------------------------
-    //
-    // Using the refined x-limits and identified asymptotes,
-    // we rescan the interval but with an adaptive resolution:
-    //
-    // • normal regions: coarse step (0.05)
-    // • near asymptotes: fine step (0.001)
-    //
-    // Points are added to a vertex array along with color
-    // information (red normally; darkened near asymptotes).
-    //
-
-    span = 100;
-    cut = 0.01;
-
-    float colors[3] = { 1.0f, 0.0f, 0.0f }; // Default color (red)
-
-    double k = x_limits[0];
-    previous = 0.0f;
-
-    while (k <= x_limits[1] + 1.0)
-    {
-        double local_cut = 0.05; // Normal resolution
-
-        // Check if we are close to a vertical asymptote.
-        // If so:
-        //   – use finer resolution
-        //   – darken the color to mark the region
-        for (float ax : asymptotes)
-        {
-            if (fabs(k - ax) < 0.05)
-            {
-                local_cut = 0.001;
-                colors[0] = 0.0f; // Near-asymptote color
-                break;
-            }
-            else
-            {
-                colors[0] = 1.0f; // Normal color
-            }
-        }
-
-        // Evaluate at current x
         x = k;
-        double y_double = expression.value();
+        current_y = expression.value();
 
-        float xf = static_cast<float>(x * scale);
-        float yf = static_cast<float>(y_double * scale);
+        x = k + 0.01;
+        next_y = expression.value();
 
-        // Mark sudden jumps (visual discontinuity)
+        // Adjust to handle near asymptote parts
+        if ((current_y < -125 || current_y > 125) && start == 0)
+        {
+            local_cut = 0.01;
+            k += local_cut;
+            continue;
+        }
+
+        else
+            start = 1;
+
+
         if (!std::isinf(previous))
         {
-            if (fabs(yf - previous) > 10000.0f)
-                yf = std::numeric_limits<float>::infinity();
+            if (fabs(current_y - previous) > 1000.0f)
+                current_y = std::numeric_limits<float>::infinity();
         }
 
-        previous = yf;
+        if (std::isnan(current_y))
+        {
+            k += local_cut;
+            current_y = std::numeric_limits<float>::quiet_NaN();
+        }
 
-        // Push vertex coordinates
-        vertices.push_back(xf);
-        vertices.push_back(yf);
-        vertices.push_back(0.0f);
+        float xf = static_cast<float>(k * scale);
+        float yf = static_cast<float>(current_y * scale);
 
-        // Push vertex color (R, G, B)
-        vertices.push_back(colors[0]);
-        vertices.push_back(0.0f);
-        vertices.push_back(0.0f);
+        if (std::abs(current_y - next_y) <= 50)
+        {
+
+            local_cut = 0.01;
+
+            // Push vertex coordinates
+            vertices.push_back(xf);
+            vertices.push_back(yf);
+            vertices.push_back(0.0f);
+
+            // Push vertex color (R, G, B)
+            vertices.push_back(1.0f);
+            vertices.push_back(0.0f);
+            vertices.push_back(0.0f);
+        }
+
+        else
+        {
+            local_cut = 0.0001;
+
+            // Push vertex coordinates
+            vertices.push_back(xf);
+            vertices.push_back(yf);
+            vertices.push_back(0.0f);
+
+            // Push vertex color (R, G, B)
+            vertices.push_back(1.0f);
+            vertices.push_back(0.0f);
+            vertices.push_back(0.0f);
+
+            // std::cout << k << ", " << current_y << std::endl;
+        }
 
         k += local_cut;
+        previous = current_y;
     }
 
     return 0; // Successful computation
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -1002,4 +981,9 @@ std::string trimFloat(float value)
 float nearestMultiple(float x, float z)
 {
     return z * std::ceil(x / z);
+}
+
+bool isExactInteger(double x)
+{
+    return std::floor(x) == x;
 }
