@@ -61,5 +61,11 @@
     <None Include="shader.vs">
       <Filter>Source Files\Shaders\Vertex</Filter>
     </None>
+    <None Include="box.fs">
+      <Filter>Source Files\Shaders\Fragment</Filter>
+    </None>
+    <None Include="box.vs">
+      <Filter>Source Files\Shaders\Vertex</Filter>
+    </None>
   </ItemGroup>
 </Project>

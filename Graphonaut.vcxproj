@@ -144,6 +144,8 @@
     <ClInclude Include="stb_easy_font.h" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="box.fs" />
+    <None Include="box.vs" />
     <None Include="shader.fs" />
     <None Include="shader.vs" />
     <None Include="text.fs" />

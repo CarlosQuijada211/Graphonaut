@@ -46,6 +46,7 @@ Sections:
     // Math
 #include "exprtk.hpp"
 #include <limits>
+#include <cmath>
 
     // Text rendering
 #include <ft2build.h>
@@ -87,12 +88,22 @@ float lastFrame = 0.0f;
 
     // Graphing variables
 const float scale = 40.0f;
-std::vector<float>vertices;
 
     // User input
-std::string Equation = "";
-std::string Calc_equation = "";
-int change = 0;
+std::string Equation_0 = "";
+std::string Calc_equation_0 = "";
+
+std::string Equation_1 = "";
+std::string Calc_equation_1 = "";
+
+std::string Equation_2 = "";
+std::string Calc_equation_2 = "";
+
+int change_0 = 0;
+int change_1 = 0;
+int change_2 = 0;
+
+int Active = -1;
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
 // INITIATE FUNCTIONS
@@ -110,7 +121,7 @@ void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods
 void RenderText(Shader& s, std::string text, float x, float y, float scale, glm::vec3 color);
 void drawNumbers(Shader textShader);
 Grid calculate_grid(float scale);
-int calculateFunction(std::string expr_str, float scale);
+std::vector<float> calculateFunction(std::string expr_str, float scale, int color);
 
     // Helper Functions
 std::string trimFloat(float value);
@@ -122,8 +133,14 @@ float nearestMultiple(float x, float z);
 int main()
 {
     // Ask for expression
-    std::string expr_str = "101";
-    std::string prev_str = "none";
+    std::string expr_str_0 = "101";
+    std::string prev_str_0 = "none";
+
+    std::string expr_str_1 = "101";
+    std::string prev_str_1 = "none";
+
+    std::string expr_str_2 = "101";
+    std::string prev_str_2 = "none";
 
     // Set up window
     glfwInit();
@@ -157,6 +174,7 @@ int main()
     // Initialize our Shader Program
 	Shader ourShader("shader.vs", "shader.fs");
     Shader textShader("text.vs", "text.fs");
+    Shader boxShader("box.vs", "box.fs");
 
     // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
     // SETUP TEXT RENDERING
@@ -234,7 +252,11 @@ int main()
 
 
     // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
-    calculateFunction(expr_str, scale);
+    std::vector<float>vertices_0 = calculateFunction(expr_str_0, scale, 0);
+
+    std::vector<float>vertices_1 = calculateFunction(expr_str_1, scale, 2);
+
+    std::vector<float>vertices_2 = calculateFunction(expr_str_1, scale, 1);
 
     // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
     // CALCULATE AXIS AND GRID
@@ -255,39 +277,76 @@ int main()
     // Calculate Text Box
     std::vector<float> box = {
         // x, y
-       30.0f, 690.0f, 0.0f, 0.0f, 0.0f, 0.0f,  // bottom-left
+       120.0f, 690.0f, 0.0f, 0.0f, 0.0f, 0.0f,  // bottom-left
        570.0f,690.0f, 0.0f, 0.0f, 0.0f, 0.0f,    // bottom-right
        570.0f, 730.0f, 0.0f, 0.0f, 0.0f, 0.0f,    // top-right
-       30.0f, 730.0f, 0.0f, 0.0f, 0.0f, 0.0f    // top-left
+       120.0f, 730.0f, 0.0f, 0.0f, 0.0f, 0.0f    // top-left
     };
 
     // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
     // SETUP VBOs, VAOs, EBOs FOR FUNCTION, AXIS AND GRID
 
-    unsigned int Function_VBO, Function_VAO, Axis_VBO, Axis_VAO, Grid_VBO, Grid_VAO, Grid_EBO, Box_VBO, Box_VAO;
+    unsigned int Function_VBO_0, Function_VAO_0, Function_VBO_1, Function_VAO_1, Function_VBO_2, Function_VAO_2;
+    unsigned int Axis_VBO, Axis_VAO, Grid_VBO, Grid_VAO, Grid_EBO, Box_VBO, Box_VAO;
 
-    glGenVertexArrays(1, &Function_VAO);
+    glGenVertexArrays(1, &Function_VAO_0);
+    glGenVertexArrays(1, &Function_VAO_1);
+    glGenVertexArrays(1, &Function_VAO_2);
     glGenVertexArrays(1, &Axis_VAO);
     glGenVertexArrays(1, &Grid_VAO);
     glGenVertexArrays(1, &Box_VAO);
-    glGenBuffers(1, &Function_VBO);
+    glGenBuffers(1, &Function_VBO_0);
+    glGenBuffers(1, &Function_VBO_1);
+    glGenBuffers(1, &Function_VBO_2);
     glGenBuffers(1, &Axis_VBO);
     glGenBuffers(1, &Grid_VBO);
     glGenBuffers(1, &Grid_EBO);
     glGenBuffers(1, &Box_VBO);
 
         // -------------------- GRAPH VAO --------------------
-    glBindVertexArray(Function_VAO);
+
+        //------ Function 0
+    glBindVertexArray(Function_VAO_0);
 
     // Curve VBO
-    glBindBuffer(GL_ARRAY_BUFFER, Function_VBO);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, Function_VBO_0);
+    glBufferData(GL_ARRAY_BUFFER, vertices_0.size() * sizeof(float), vertices_0.data(), GL_DYNAMIC_DRAW);
 
         // Vertices
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
 
         // Colors
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+
+        //------ Function 1
+    glBindVertexArray(Function_VAO_1);
+
+    // Curve VBO
+    glBindBuffer(GL_ARRAY_BUFFER, Function_VBO_1);
+    glBufferData(GL_ARRAY_BUFFER, vertices_1.size() * sizeof(float), vertices_1.data(), GL_DYNAMIC_DRAW);
+
+    // Vertices
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+
+    // Colors
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+
+    //------ Function 2
+    glBindVertexArray(Function_VAO_2);
+
+    // Curve VBO
+    glBindBuffer(GL_ARRAY_BUFFER, Function_VBO_2);
+    glBufferData(GL_ARRAY_BUFFER, vertices_1.size() * sizeof(float), vertices_2.data(), GL_DYNAMIC_DRAW);
+
+    // Vertices
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+
+    // Colors
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
 
@@ -404,30 +463,72 @@ int main()
         // Draw Axis
         glLineWidth(2.0f);
         glBindVertexArray(Axis_VAO);
-        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei)axis.size() / 3);
+        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei)axis.size() / 6);
 
         // Draw Function
 
-        if (change == 1)
+        if (change_0 == 1)
         {
-            std::cout << Equation << std::endl;
 
-            Calc_equation = Equation;
+            Calc_equation_0 = Equation_0;
 
-            if (Equation.empty())
-                Calc_equation = "101";
+            if (Equation_0.empty())
+                Calc_equation_0 = "101";
 
-            if (calculateFunction(Calc_equation, scale) == 0)
+            vertices_0 = calculateFunction(Calc_equation_0, scale, 0);
+            if (!vertices_0.empty())
             {
-                glBindBuffer(GL_ARRAY_BUFFER, Function_VBO);
-                glBufferData(GL_ARRAY_BUFFER, (GLsizei)vertices.size() * sizeof(float), vertices.data(), GL_DYNAMIC_DRAW);
+                glBindBuffer(GL_ARRAY_BUFFER, Function_VBO_0);
+                glBufferData(GL_ARRAY_BUFFER, (GLsizei)vertices_0.size() * sizeof(float), vertices_0.data(), GL_DYNAMIC_DRAW);
             }
-            change = 0;
+            change_0 = 0;
         }
 
         glLineWidth(1.0f);
-        glBindVertexArray(Function_VAO);
-        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei)vertices.size() / 6);
+        glBindVertexArray(Function_VAO_0);
+        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei)vertices_0.size() / 6);
+
+        if (change_1 == 1)
+        {
+
+            Calc_equation_1 = Equation_1;
+
+            if (Equation_1.empty())
+                Calc_equation_1 = "101";
+
+            vertices_1 = calculateFunction(Calc_equation_1, scale, 2);
+            if (!vertices_1.empty())
+            {
+                glBindBuffer(GL_ARRAY_BUFFER, Function_VBO_1);
+                glBufferData(GL_ARRAY_BUFFER, (GLsizei)vertices_1.size() * sizeof(float), vertices_1.data(), GL_DYNAMIC_DRAW);
+            }
+            change_1 = 0;
+        }
+
+        glLineWidth(1.0f);
+        glBindVertexArray(Function_VAO_1);
+        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei)vertices_1.size() / 6);
+
+        if (change_2 == 1)
+        {
+
+            Calc_equation_2 = Equation_2;
+
+            if (Equation_2.empty())
+                Calc_equation_2 = "101";
+
+            vertices_2 = calculateFunction(Calc_equation_2, scale, 1);
+            if (!vertices_2.empty())
+            {
+                glBindBuffer(GL_ARRAY_BUFFER, Function_VBO_2);
+                glBufferData(GL_ARRAY_BUFFER, (GLsizei)vertices_2.size() * sizeof(float), vertices_2.data(), GL_DYNAMIC_DRAW);
+            }
+            change_2 = 0;
+        }
+
+        glLineWidth(1.0f);
+        glBindVertexArray(Function_VAO_2);
+        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei)vertices_2.size() / 6);
 
         // Draw Text
         textShader.use();
@@ -449,33 +550,100 @@ int main()
         textShader.setMat4("projection", textProj);
 
         // Cache previous equation (used to detect edits)
-        std::string prev_equation = Equation;
+        std::string prev_equation_0 = Equation_0;
+        std::string prev_equation_1 = Equation_1;
+        std::string prev_equation_2 = Equation_2;
 
         // Process keyboard / mouse input
         glfwPollEvents();
 
         // Detect if the equation string changed this frame
-        if (prev_equation != Equation)
-            change = 1;   // Equation modified → re-evaluate
+        if (prev_equation_0 != Equation_0)
+            change_0 = 1;   // Equation modified → re-evaluate
         else
-            change = 0;   // No change this frame
+            change_0 = 0;   // No change this frame
+
+        if (prev_equation_1 != Equation_1)
+            change_1 = 1;   // Equation modified → re-evaluate
+        else
+            change_1 = 0;   // No change this frame
+
+        if (prev_equation_2 != Equation_2)
+            change_2 = 1;   // Equation modified → re-evaluate
+        else
+            change_2 = 0;   // No change this frame
 
         // Current time (for blinking cursor)
         double t = glfwGetTime();
 
-        // Rendered string (separate from Equation so we can add cursor)
-        std::string renderStr = Equation;
+        // ===================== Function 0 =====================
 
-        // Add blinking cursor: visible for 0.5 seconds, hidden for 0.5
-        if (fmod(t, 1.0) < 0.5)
-            renderStr.push_back('|');
-
-        // Draw the text input string
+        float x = 30.0f;
+        float y = 700.0f;
         font_size = 0.5f;
-        RenderText(textShader, renderStr, 30.0f, 700.0f, font_size, glm::vec3(0, 0, 0));
 
-        // Switch back to the main shader for UI box rendering
-        ourShader.use();
+        // Draw "f(x)" in RED
+        RenderText(textShader, "f(x)", x, y, font_size, glm::vec3(1.0f, 0.0f, 0.0f));
+        x += 50.0f;
+
+        // Draw " = " in BLACK
+        RenderText(textShader, " = ", x, y, font_size, glm::vec3(0.0f));
+        x += 45.0f;
+
+        // Build equation + cursor (BLACK)
+        std::string equationStr = Equation_0;
+        if (fmod(t, 1.0) < 0.5 && Active == 0)
+            equationStr.push_back('|');
+
+        // Draw equation text (BLACK)
+        RenderText(textShader, equationStr, x, y, font_size, glm::vec3(0.0f));
+
+
+        // ===================== Function 1 =====================
+
+        x = 30.0f;
+        y = 600.0f;
+
+        // Draw "g(x)" in BLUE
+        RenderText(textShader, "g(x)", x, y, font_size, glm::vec3(0.0f, 0.0f, 1.0f));
+        x += 50.0f;
+
+        // Draw " = " in BLACK
+        RenderText(textShader, " = ", x, y, font_size, glm::vec3(0.0f));
+        x += 45.0f;
+
+        // Build equation + cursor (BLACK)
+        equationStr = Equation_1;
+        if (fmod(t, 1.0) < 0.5 && Active == 1)
+            equationStr.push_back('|');
+
+        // Draw equation text (BLACK)
+        RenderText(textShader, equationStr, x, y, font_size, glm::vec3(0.0f));
+
+        // ===================== Function 1 =====================
+
+        x = 30.0f;
+        y = 500.0f;
+
+        // Draw "g(x)" in BLUE
+        RenderText(textShader, "h(x)", x, y, font_size, glm::vec3(0.0f, 0.7f, 0.0f));
+        x += 50.0f;
+
+        // Draw " = " in BLACK
+        RenderText(textShader, " = ", x, y, font_size, glm::vec3(0.0f));
+        x += 45.0f;
+
+        // Build equation + cursor (BLACK)
+        equationStr = Equation_2;
+        if (fmod(t, 1.0) < 0.5 && Active == 2)
+            equationStr.push_back('|');
+
+        // Draw equation text (BLACK)
+        RenderText(textShader, equationStr, x, y, font_size, glm::vec3(0.0f));
+
+
+        // Switch to the box shader for UI box rendering
+        boxShader.use();
 
         // Set orthographic projection for UI shapes (same space as text)
         glm::mat4 uiProjection = glm::ortho(0.0f, 600.0f, 0.0f, 800.0f);
@@ -483,8 +651,35 @@ int main()
         ourShader.setMat4("view", glm::mat4(1.0f));
         ourShader.setMat4("model", glm::mat4(1.0f));
 
+        if (Active == 0)
+            boxShader.setVec3("uColor", 1.0f, 0.0f, 0.0f);
+        else
+            boxShader.setVec3("uColor", 0.0f, 0.0f, 0.0f);
+
         // Draw the input box outline
         glBindVertexArray(Box_VAO);
+        glDrawArrays(GL_LINE_LOOP, 0, 4);
+
+        // Second box (100px below)
+        model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -100.0f, 0.0f));
+        boxShader.setMat4("model", model);
+
+        if (Active == 1)
+            boxShader.setVec3("uColor", 0.0f, 0.0f, 1.0f);
+        else
+            boxShader.setVec3("uColor", 0.0f, 0.0f, 0.0f);
+
+        glDrawArrays(GL_LINE_LOOP, 0, 4);
+
+        // Third box (200px below)
+        model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -200.0f, 0.0f));
+        boxShader.setMat4("model", model);
+
+        if (Active == 2)
+            boxShader.setVec3("uColor", 0.0f, 0.7f, 0.0f);
+        else
+            boxShader.setVec3("uColor", 0.0f, 0.0f, 0.0f);
+
         glDrawArrays(GL_LINE_LOOP, 0, 4);
 
         // End loop → display rendered frame
@@ -494,6 +689,8 @@ int main()
     glfwTerminate();
     return 0;
 }
+
+
 // ----------------------------------------------------------------------------------------------------------------------------------------------------------------
 // WINDOW AND INPUT FUNCTIONS
 
@@ -519,7 +716,24 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
     if (button == GLFW_MOUSE_BUTTON_LEFT)
     {
         if (action == GLFW_PRESS)
+        {
             camera2D.StartDrag((float)x, (float)y);
+
+            if ((x > 910 && x < 1370) && (y > 70 && y < 110))
+                Active = 0;
+
+            else if ((x > 910 && x < 1370) && (y > 170 && y < 210))
+                Active = 1;
+
+            else if ((x > 910 && x < 1370) && (y > 270 && y < 310))
+                Active = 2;
+
+            else
+                Active = -1;
+
+            std::cout << Active << std::endl;
+        }
+            
 
         if (action == GLFW_RELEASE)
             camera2D.EndDrag();
@@ -544,29 +758,71 @@ void charCallback(GLFWwindow* window, unsigned int codepoint)
     if (codepoint > 255)
         return;
 
+    if (Active == -1)
+        return;
+
     char c = static_cast<char>(codepoint);
 
     // --- Digits ---
     if (c >= '0' && c <= '9')
     {
-        Equation.push_back(c);
-        return;
+        if (Active == 0)
+        {
+            Equation_0.push_back(c);
+            return;
+        }
+        else if (Active == 1)
+        {
+            Equation_1.push_back(c);
+            return;
+        }
+        else if (Active == 2)
+        {
+            Equation_2.push_back(c);
+            return;
+        }
     }
 
     // --- Letters (A–Z, a–z) ---
     if ((c >= 'a' && c <= 'z') ||
         (c >= 'A' && c <= 'Z'))
     {
-        Equation.push_back(c);
-        return;
+        if (Active == 0)
+        {
+            Equation_0.push_back(c);
+            return;
+        }
+        else if (Active == 1)
+        {
+            Equation_1.push_back(c);
+            return;
+        }
+        else if (Active == 2)
+        {
+            Equation_2.push_back(c);
+            return;
+        }
     }
 
     // --- Math symbols + space ---
     const std::string allowed = "+-*/().^%x ";
     if (allowed.find(c) != std::string::npos)
     {
-        Equation.push_back(c);
-        return;
+        if (Active == 0)
+        {
+            Equation_0.push_back(c);
+            return;
+        }
+        else if (Active == 1)
+        {
+            Equation_1.push_back(c);
+            return;
+        }
+        else if (Active == 2)
+        {
+            Equation_2.push_back(c);
+            return;
+        }
     }
 }
 
@@ -576,8 +832,18 @@ void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods
 {
     if (key == GLFW_KEY_BACKSPACE && (action == GLFW_PRESS || action == GLFW_REPEAT))
     {
-        if (!Equation.empty())
-            Equation.pop_back();
+        if (Active == 0) {
+            if (!Equation_0.empty())
+                Equation_0.pop_back();
+        }
+        else if (Active == 1) {
+            if (!Equation_1.empty())
+                Equation_1.pop_back();
+        }
+        else if (Active == 2) {
+            if (!Equation_2.empty())
+                Equation_2.pop_back();
+        }
     }
 }
 
@@ -816,174 +1082,139 @@ Grid calculate_grid(float scale)
     return { gridVertices, gridIndices };
 }
 
-int calculateFunction(std::string expr_str, float scale)
+std::vector<float> calculateFunction(std::string expr_str, float scale, int color)
 {
-    std::vector<float> asymptotes;
 
-    // ---------------------------------------------------
-    // SETUP: Initialize ExprTK parser for user expression
-    // ---------------------------------------------------
-    //
-    // We create a variable `x` that the parsed expression
-    // can reference, register it in a symbol table, and
-    // compile the user-provided expression string.
-    //
+    std::vector<float> vertices;
 
-    double x = 0.0; // Input variable for the function
+    // RGB color array, initialized to black
+    float colors[3] = { 0.0f, 0.0f, 0.0f };
 
+    // Select which color channel (R, G, or B) is active
+    colors[color] = 1.0f;
+
+    if (color == 1)
+        colors[color] = 0.7f;
+
+    // Variable used by the expression parser (represents x)
+    double x = 0.0;
+
+    // Create and configure the symbol table for exprtk
     exprtk::symbol_table<double> symbols;
-    symbols.add_variable("x", x);
-    symbols.add_constants();
+    symbols.add_variable("x", x);     // Bind variable "x" to C++ variable x
+    symbols.add_constants();          // Add built-in constants (pi, e, etc.)
 
+    // Expression object that will hold the parsed function
     exprtk::expression<double> expression;
     expression.register_symbol_table(symbols);
 
+    // Parser used to compile the expression string
     exprtk::parser<double> parser;
 
-    // Attempt to compile the expression.
-    // If it fails (syntax error, unknown symbols, etc.),
-    // return an error code.
+    // Compile the expression; return error if parsing fails
     if (!parser.compile(expr_str, expression))
     {
-        return 1;
+        return {};
     }
 
-    // ---------------------------------------------------
-    // FIRST PASS – SCAN FOR DOMAIN BREAKS & ASYMPTOTES
-    // ---------------------------------------------------
-    //
-    // We sweep across a wide x-range with a very fine step.
-    // Any point where the expression produces NaN/INF or
-    // jumps abruptly is considered a vertical asymptote.
-    // We also detect the left and rightmost valid x-limits.
-    //
+    // Starting x-value for evaluation
+    double k = -110.0;
 
-    vertices.clear();
-    asymptotes.clear();
+    // Current and next y-values of the function
+    double current_y;
+    double next_y;
 
-    int span = 100;
-    double cut = 0.001;              // Extremely fine sampling for asymptote detection
+    // Step size for x (changes dynamically near asymptotes)
+    double local_cut = 0.01; // Normal resolution
+
+    // Store previous y-value to detect sudden jumps
     float previous = 0.0f;
 
-    double x_limits[2] = { -100.1, 100.1 }; // Placeholder; replaced when valid points found
+    // Flag to ignore invalid initial values until function becomes visible
+    int start = 0;
 
-    span = span / cut; // Total number of steps in each direction
-
-    for (long long k = -span; k <= span; k++)
+    // Iterate through the x-range
+    while (k <= 100.0)
     {
-        x = (double)k * cut;
-        double y_double = expression.value();
-
-        // If the function is undefined or infinite,
-        // register an asymptote at this x-value.
-        if (std::isnan(y_double) || std::isinf(y_double))
-        {
-            asymptotes.push_back(x);
-            previous = std::numeric_limits<float>::infinity();
-            continue;
-        }
-
-        // Scaled coordinate values
-        float xf = static_cast<float>(x * scale);
-        float yf = static_cast<float>(y_double * scale);
-
-        // Detect sudden major jumps (likely a vertical asymptote)
-        if (k != -span && !std::isinf(previous))
-        {
-            if (fabsf(yf - previous) > 100000.0f)
-            {
-                yf = std::numeric_limits<float>::infinity();
-                asymptotes.push_back(x);
-            }
-        }
-
-        previous = yf;
-
-        // Establish plotting bounds: skip extreme values,
-        // but record valid x-range for later (2nd pass).
-        if (y_double > 100 || y_double < -100)
-            continue;
-        else {
-            if (x_limits[0] == -100.1)
-                x_limits[0] = x; // First valid left limit
-            x_limits[1] = x;     // Last valid right limit
-        }
-    }
-
-    // ---------------------------------------------------
-    // SECOND PASS – GENERATE GRAPH VERTICES
-    // ---------------------------------------------------
-    //
-    // Using the refined x-limits and identified asymptotes,
-    // we rescan the interval but with an adaptive resolution:
-    //
-    // • normal regions: coarse step (0.05)
-    // • near asymptotes: fine step (0.001)
-    //
-    // Points are added to a vertex array along with color
-    // information (red normally; darkened near asymptotes).
-    //
-
-    span = 100;
-    cut = 0.01;
-
-    float colors[3] = { 1.0f, 0.0f, 0.0f }; // Default color (red)
-
-    double k = x_limits[0];
-    previous = 0.0f;
-
-    while (k <= x_limits[1] + 1.0)
-    {
-        double local_cut = 0.05; // Normal resolution
-
-        // Check if we are close to a vertical asymptote.
-        // If so:
-        //   – use finer resolution
-        //   – darken the color to mark the region
-        for (float ax : asymptotes)
-        {
-            if (fabs(k - ax) < 0.05)
-            {
-                local_cut = 0.001;
-                colors[0] = 0.0f; // Near-asymptote color
-                break;
-            }
-            else
-            {
-                colors[0] = 1.0f; // Normal color
-            }
-        }
-
-        // Evaluate at current x
+        // Evaluate function at current x
         x = k;
-        double y_double = expression.value();
+        current_y = expression.value();
 
-        float xf = static_cast<float>(x * scale);
-        float yf = static_cast<float>(y_double * scale);
+        // Evaluate function slightly ahead to detect sharp changes
+        x = k + 0.01;
+        next_y = expression.value();
 
-        // Mark sudden jumps (visual discontinuity)
+        // Skip points far outside the visible range before the function starts
+        if ((current_y < -125 || current_y > 125) && start == 0)
+        {
+            local_cut = 0.01;
+            k += local_cut;
+            continue;
+        }
+        else
+        {
+            // Mark that a valid portion of the function has started
+            start = 1;
+        }
+
+        // Detect very large jumps between consecutive points (possible asymptote)
         if (!std::isinf(previous))
         {
-            if (fabs(yf - previous) > 10000.0f)
-                yf = std::numeric_limits<float>::infinity();
+            if (fabs(current_y - previous) > 1000.0f)
+                current_y = std::numeric_limits<float>::infinity();
         }
 
-        previous = yf;
+        // Handle NaN results explicitly
+        if (std::isnan(current_y))
+        {
+            k += local_cut;
+            current_y = std::numeric_limits<float>::quiet_NaN();
+        }
 
-        // Push vertex coordinates
-        vertices.push_back(xf);
-        vertices.push_back(yf);
-        vertices.push_back(0.0f);
+        // Scale x and y for rendering
+        float xf = static_cast<float>(k * scale);
+        float yf = static_cast<float>(current_y * scale);
 
-        // Push vertex color (R, G, B)
-        vertices.push_back(colors[0]);
-        vertices.push_back(0.0f);
-        vertices.push_back(0.0f);
+        // If the function changes smoothly, use normal resolution
+        if (std::abs(current_y - next_y) <= 50)
+        {
+            local_cut = 0.01;
 
+            // Push vertex position (x, y, z)
+            vertices.push_back(xf);
+            vertices.push_back(yf);
+            vertices.push_back(0.0f);
+
+            // Push vertex color (R, G, B)
+            vertices.push_back(colors[0]);
+            vertices.push_back(colors[1]);
+            vertices.push_back(colors[2]);
+        }
+        else
+        {
+            // Near a steep change or asymptote, increase resolution
+            local_cut = 0.0001;
+
+            // Push vertex position (x, y, z)
+            vertices.push_back(xf);
+            vertices.push_back(yf);
+            vertices.push_back(0.0f);
+
+            // Push vertex color (R, G, B)
+            vertices.push_back(colors[0]);
+            vertices.push_back(colors[1]);
+            vertices.push_back(colors[2]);
+        }
+
+        // Advance x by the current step size
         k += local_cut;
+
+        // Store current y for the next iteration
+        previous = current_y;
     }
 
-    return 0; // Successful computation
+    // Indicate successful computation
+    return vertices;
 }
 
 
