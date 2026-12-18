@@ -1,108 +1,101 @@
 # Graphonaut
 
-**Graphonaut** es una aplicación de graficación matemática interactiva construida desde cero en **C++** y **OpenGL**. Permite interpretar expresiones matemáticas en tiempo real y renderizarlas de forma fluida, combinando gráficos por computadora, cálculo numérico y optimización de rendimiento.
+**Graphonaut** is an interactive mathematical graphing application built from scratch in **C++** and **OpenGL**. It parses mathematical expressions in real time and renders them smoothly, combining computer graphics, numerical analysis, and performance optimization.
 
----
+## History and Educational Purpose
 
-## Historia y Propósito Educativo
+This project was born a few years ago with a very clear goal: **to learn C++ in depth** by tackling a real, visually challenging problem. It was developed at a time when AI-assisted programming was not yet an everyday standard, meaning the vast majority of the architecture, mathematical logic, memory management, and OpenGL integration were researched, debugged, and written **completely by hand**.
 
-Este proyecto nació hace algunos años con un objetivo muy claro: **aprender C++ a profundidad** enfrentándome a un problema real y visualmente desafiante. Fue desarrollado en una etapa en la que la programación asistida por inteligencia artificial aún no era el estándar cotidiano, por lo que la gran mayoría de la arquitectura, la lógica matemática, la gestión de memoria y la integración con OpenGL fueron investigadas, depuradas y escritas **completamente a mano**.
+More than just a graphing calculator, **Graphonaut** represents a hands-on exercise in connecting fundamental concepts of software engineering and applied mathematics:
 
-Más que una simple calculadora gráfica, **Graphonaut** representa un ejercicio práctico sobre cómo conectar conceptos fundamentales de la ingeniería de software y las matemáticas aplicadas:
-* **Programación de bajo nivel y gestión de recursos:** Manejo de memoria, punteros, compilación y enlazado de librerías externas en C++.
-* **Gráficos por computadora (OpenGL):** Uso del pipeline programable (VAO, VBO y shaders GLSL) para dibujar geometría dinámica y texto en pantalla.
-* **Análisis numérico aplicado:** Cómo traducir funciones continuas a segmentos discretos en pantalla sin sacrificar ni la precisión visual ni los fotogramas por segundo (FPS).
+* **Low-level programming and resource management:** Memory handling, pointers, compilation, and linking external libraries in C++.
+* **Computer graphics (OpenGL):** Using the programmable pipeline (VAOs, VBOs, and GLSL shaders) to draw dynamic geometry and on-screen text.
+* **Applied numerical analysis:** Translating continuous functions into discrete screen segments without sacrificing visual accuracy or frames per second (FPS).
 
----
+## The Core Challenge: Optimization and Adaptive Sampling
 
-## El Reto Principal: Optimización y Muestreo Adaptativo
+One of the most interesting and instructive aspects of building a grapher from scratch is solving the trade-off between **visual precision** and **performance**.
 
-Uno de los aspectos más interesantes e instructivos al construir un graficador desde cero es resolver el dilema entre **precisión visual** y **rendimiento**.
+### Why not use a fixed step?
 
-### ¿Por qué no usar un paso fijo?
-La forma más sencilla de graficar una función $f(x)$ en un intervalo $[a, b]$ es dividir el dominio en $N$ puntos equidistantes con un paso constante $\Delta x = \frac{b - a}{N}$ y unirlos con segmentos de recta. Sin embargo, este enfoque ingenuo presenta dos problemas graves:
-1. **Desperdicio de recursos en zonas suaves:** Si una función es casi lineal (como $f(x) = 2x + 1$ o las regiones planas de una curva), calcular miles de puntos produce exactamente la misma línea recta, saturando la CPU y enviando vértices innecesarios a la GPU.
-2. **Pérdida de detalle en zonas críticas:** Si la función oscila rápidamente (como $f(x) = \sin(1/x)$) o tiene cambios bruscos de pendiente y asíntotas (como $f(x) = \tan(x)$), un paso fijo demasiado grande "salta" sobre los picos y valles, generando gráficas poligonales, inexactas o con artefactos visuales.
+The simplest way to plot a function $f(x)$ over an interval $[a, b]$ is to divide the domain into $N$ equidistant points with a constant step $\Delta x = \frac{b - a}{N}$ and connect them with line segments. However, this naive approach has two major flaws:
 
-### ¿Cómo decide Graphonaut cuándo graficar de manera fina y cuándo no?
-Para resolver esto, el motor de graficado implementa un **sistema de optimización y muestreo adaptativo**. En lugar de tratar todo el dominio por igual, el programa evalúa dinámicamente el comportamiento local de la función y el nivel de zoom de la cámara:
+1. **Wasted resources in smooth regions:** If a function is nearly linear (such as $f(x) = 2x + 1$ or the flat sections of a curve), computing thousands of points produces the exact same straight line, bottlenecking the CPU and sending unnecessary vertices to the GPU.
+2. **Loss of detail in critical regions:** If the function oscillates rapidly (such as $f(x) = \sin(1/x)$) or has sharp slope changes and asymptotes (such as $f(x) = \tan(x)$), a fixed step that is too large "skips" over peaks and valleys, resulting in jagged, inaccurate plots or visual artifacts.
 
-* **Detección de curvatura y cambio de pendiente:** Al evaluar puntos consecutivos, el sistema analiza cuánto varía la inclinación de la curva. Si el cambio en la pendiente entre un segmento y el siguiente supera un umbral de tolerancia, la región se considera de *alta complejidad* y se subdivide con un paso $\Delta x$ mucho más fino.
-* **Resolución gruesa en zonas planas:** Cuando la función mantiene una tendencia aproximadamente recta (variación angular mínima), el algoritmo permite pasos más largos, ahorrando evaluaciones de la expresión matemática y reduciendo drásticamente el número de vértices enviados a OpenGL.
-* **Adaptación al nivel de zoom y campo de visión:** La densidad de muestreo se ajusta en función del rango visible en la cámara. Al hacer *zoom in*, el sistema recalcula los detalles finos solo dentro de la ventana visible, evitando procesar regiones que están fuera de la pantalla (*frustum/viewport culling* básico).
+### How does Graphonaut decide when to plot finely and when not to?
 
-Gracias a este enfoque, se logra un equilibrio inteligente: **máxima suavidad donde el ojo humano nota la curvatura, y máxima velocidad donde la geometría es simple**.
+To solve this, the graphing engine implements an **optimization and adaptive sampling system**. Instead of treating the entire domain uniformly, the program dynamically evaluates the local behavior of the function and the camera's zoom level:
 
----
+* **Curvature and slope-change detection:** As consecutive points are evaluated, the system analyzes how much the curve's inclination varies. If the change in slope between one segment and the next exceeds a tolerance threshold, the region is classified as *high complexity* and subdivided with a much finer step $\Delta x$.
+* **Coarse resolution in flat zones:** When the function maintains an approximately straight trend (minimal angular variation), the algorithm allows larger steps, saving mathematical expression evaluations and drastically reducing the number of vertices sent to OpenGL.
+* **Adaptation to zoom level and field of view:** Sampling density adjusts based on the visible range of the camera. When zooming in, the system recalculates fine details only within the visible window, avoiding processing regions outside the screen (basic frustum/viewport culling).
 
-## Arquitectura y Características Técnicas
+Thanks to this approach, an intelligent balance is achieved: **maximum smoothness where the human eye notices curvature, and maximum speed where the geometry is simple**.
 
-* **Evaluación dinámica de expresiones:** Integración con **ExprTk** (`exprtk.hpp`), que permite parsear y compilar cadenas de texto matemáticas introducidas por el usuario para evaluarlas repetidamente con alto rendimiento.
-* **Pipeline gráfico con OpenGL moderno:**
-  * Shaders GLSL dedicados para el trazado de curvas y ejes (`shader.vs`, `shader.fs`).
-  * Shaders para elementos de interfaz y cajas delimitadoras (`box.vs`, `box.fs`).
-  * Shaders específicos para renderizado de texto (`text.vs`, `text.fs`).
-* **Sistema de cámara interactiva:** Encapsulado en `camera.h`, permite desplazarse por el plano y ajustar el nivel de acercamiento de forma fluida.
-* **Renderizado tipográfico:** Combinación de **FreeType** para fuentes TrueType (`.ttf`) de alta calidad y `stb_easy_font.h` para texto ligero de depuración o interfaz rápida.
+## Architecture and Technical Features
 
----
+* **Dynamic expression evaluation:** Integration with **ExprTk** (`exprtk.hpp`), allowing user-entered mathematical strings to be parsed and compiled for high-performance repeated evaluation.
+* **Modern OpenGL graphics pipeline:**
+  * Dedicated GLSL shaders for plotting curves and axes (`shader.vs`, `shader.fs`).
+  * Shaders for UI elements and bounding boxes (`box.vs`, `box.fs`).
+  * Specific shaders for text rendering (`text.vs`, `text.fs`).
+* **Interactive camera system:** Encapsulated in `camera.h`, enabling smooth panning across the plane and fluid zooming.
+* **Typography rendering:** A combination of **FreeType** for high-quality TrueType (`.ttf`) fonts and `stb_easy_font.h` for lightweight debug or quick UI text.
 
-## Estructura del Proyecto
+## Project Structure
 
 ```text
 Graphonaut/
 ├── assets/
-│   └── fonts/          # Fuentes TrueType (.ttf) utilizadas para la interfaz y etiquetas
-├── dlls/               # Librerías dinámicas requeridas en tiempo de ejecución (Windows)
-├── include/            # Archivos de cabecera propios (camera.h, shader.h)
-├── shaders/            # Shaders GLSL de vértices (.vs) y fragmentos (.fs)
-├── src/                # Código fuente principal (Graphonaut.cpp)
-├── vendor/             # Dependencias de terceros (GLAD, ExprTk, stb_easy_font)
-├── Graphonaut.slnx     # Archivo de solución de Visual Studio
-├── Graphonaut.vcxproj  # Archivo de proyecto de Visual Studio
-└── README.md           # Documentación del proyecto
+│   └── fonts/          # TrueType (.ttf) fonts used for UI and labels
+├── dlls/               # Dynamic libraries required at runtime (Windows)
+├── include/            # Custom header files (camera.h, shader.h)
+├── shaders/            # GLSL vertex (.vs) and fragment (.fs) shaders
+├── src/                # Main source code (Graphonaut.cpp)
+├── vendor/             # Third-party dependencies (GLAD, ExprTk, stb_easy_font)
+├── Graphonaut.slnx     # Visual Studio solution file
+├── Graphonaut.vcxproj  # Visual Studio project file
+└── README.md           # Project documentation
 ```
 
----
+## Technologies and Dependencies
 
-## Tecnologías y Dependencias
-
-| Componente | Tecnología | Rol en el proyecto |
+| Component | Technology | Role in the Project |
 | :--- | :--- | :--- |
-| **Lenguaje** | C++ | Lógica principal, estructuras de datos y optimización numérica. |
-| **Gráficos** | OpenGL + [GLAD](https://glad.dav1d.de/) | Renderizado acelerado por hardware y carga de funciones modernas de OpenGL. |
-| **Ventanas e Input** | FreeGLUT (`freeglut.dll`) | Gestión del contexto gráfico, ventana y eventos de teclado/ratón. |
-| **Parser Matemático** | [ExprTk](https://github.com/ArashPartow/exprtk) | Interpretación y evaluación rápida de fórmulas matemáticas. |
-| **Tipografía** | [FreeType](https://freetype.org/) + `stb_easy_font` | Renderizado de ejes numéricos, fórmulas y etiquetas en pantalla. |
+| **Language** | C++ | Core logic, data structures, and numerical optimization. |
+| **Graphics** | OpenGL + [GLAD](https://glad.dav1d.de/) | Hardware-accelerated rendering and modern OpenGL function loading. |
+| **Windowing & Input** | FreeGLUT (`freeglut.dll`) | Graphics context, window management, and keyboard/mouse events. |
+| **Math Parser** | [ExprTk](https://github.com/ArashPartow/exprtk) | Fast parsing and evaluation of mathematical formulas. |
+| **Typography** | [FreeType](https://freetype.org/) + `stb_easy_font` | Rendering numeric axes, formulas, and on-screen labels. |
 
----
+## Requirements and Installation
 
-## Requisitos e Instalación
+### Prerequisites
 
-### Requisitos previos
-* Sistema operativo **Windows**.
-* **Microsoft Visual Studio** con la carga de trabajo *Desarrollo para el escritorio con C++*.
-* Controladores de video con soporte para OpenGL.
+* **Windows** operating system.
+* **Microsoft Visual Studio** with the *Desktop development with C++* workload.
+* Graphics drivers with OpenGL support.
 
-### Cómo compilar y ejecutar
-1. Clona este repositorio:
+### How to Build and Run
+
+1. Clone this repository:
    ```bash
    git clone https://github.com/carlosquijada211/graphonaut.git
    cd graphonaut
    ```
-2. Abre `Graphonaut.slnx` (o `Graphonaut.vcxproj`) con **Visual Studio**.
-3. Verifica que las librerías dinámicas `freeglut.dll` y `freetype.dll` (ubicadas en `dlls/`) estén disponibles en el directorio del ejecutable generado (por ejemplo, `x64/Debug/` o `x64/Release/`).
-4. Selecciona la configuración deseada (**Debug** o **Release**) y presiona **F5** para compilar y ejecutar.
+2. Open `Graphonaut.slnx` (or `Graphonaut.vcxproj`) with **Visual Studio**.
+3. Make sure the dynamic libraries `freeglut.dll` and `freetype.dll` (located in `dlls/`) are available in the generated executable directory (e.g., `x64/Debug/` or `x64/Release/`).
+4. Select your desired configuration (**Debug** or **Release**) and press **F5** to build and run.
 
----
+## Key Takeaways
 
-## Aprendizajes Clave
+Building **Graphonaut** by hand left behind valuable lessons that remain fundamental in software development:
 
-Construir **Graphonaut** a mano dejó lecciones valiosas que siguen siendo fundamentales en el desarrollo de software:
-* Entender el costo real de evaluar una función matemática miles de veces por segundo y cómo las decisiones algorítmicas impactan directamente la fluidez visual.
-* Aprender a estructurar un proyecto en C++ separando responsabilidades (cámara, shaders, lógica principal y dependencias de terceros).
-* Valorar la depuración manual de errores de enlazado, punteros y shaders GLSL como la mejor forma de comprender cómo funciona realmente la computadora por debajo.
+* Understanding the real computational cost of evaluating a mathematical function thousands of times per second and how algorithmic decisions directly impact visual smoothness.
+* Learning how to structure a C++ project by separating responsibilities (camera, shaders, core logic, and third-party dependencies).
+* Appreciating manual debugging of linking errors, pointers, and GLSL shaders as the best way to truly understand how a computer works under the hood.
 
-## Autor
+## Author
 
 * **Carlos Quijada** — [@carlosquijada211](https://github.com/carlosquijada211)
